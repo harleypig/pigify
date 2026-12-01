@@ -13,7 +13,17 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request supersedes its running checks. Pushes to
+# master and tag pushes each get a group of their own (the run id), so no
+# merge's or release's run is ever cancelled or replaced by a later one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
+  # build-push-action uploads a build record artifact per build, kept for
+  # the repository's full retention and read by nothing here.
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
   # Security scanners pinned by digest and run directly — never marketplace
   # actions or vendor clouds. trivy: avoid aquasecurity/trivy-action /
   # setup-trivy (compromised March 2026, CVE-2026-33634). semgrep: run the
@@ -44,6 +54,8 @@ jobs:
         python-version: ["3.12", "3.14"]
     steps:
       - uses: actions/checkout@v6.0.3
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v6.2.0
         with:
@@ -95,6 +107,8 @@ jobs:
       pull-requests: read
     steps:
       - uses: actions/checkout@v6.0.3
+        with:
+          persist-credentials: false
 
       - uses: dorny/paths-filter@v4.0.1
         id: changes
@@ -216,6 +230,8 @@ jobs:
       pull-requests: read
     steps:
       - uses: actions/checkout@v6.0.3
+        with:
+          persist-credentials: false
 
       - uses: dorny/paths-filter@v4.0.1
         id: changes
@@ -249,6 +265,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v6.0.3
+        with:
+          persist-credentials: false
 
       - name: OSV scan (lockfiles; hard-gate)
         run: |
@@ -281,6 +299,8 @@ jobs:
       COMPOSE_FILE: docker/docker-compose.yml
     steps:
       - uses: actions/checkout@v6.0.3
+        with:
+          persist-credentials: false
 
       - uses: dorny/paths-filter@v4.0.1
         id: changes
@@ -349,6 +369,32 @@ jobs:
         if: ${{ always() && steps.changes.outputs.changes != '[]' }}
         run: docker compose down -v
 
+  gate:
+    # One check that summarises the others: it needs every gating job and
+    # fails unless each one succeeded. Build alone may be skipped: it skips
+    # on tag pushes, where the release job builds and scans instead.
+    name: CI gate
+    if: ${{ always() }}
+    needs: [precommit, build, semgrep, osv-scanner, dast]
+    runs-on: ubuntu-latest
+    # A jq over the needs context; it runs in seconds.
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check every needed job's result
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          printf '%s' "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed=$(printf '%s' "$NEEDS" | jq -r '[to_entries[]
+            | select(.value.result != "success"
+                     and (.key != "build" or .value.result != "skipped"))
+            | .key] | join(" ")')
+          if [ -n "$failed" ]; then
+            echo "::error::Did not pass: $failed"
+            exit 1
+          fi
+
   release:
     # Build + push ONE image — the component whose stream matches the pushed
     # tag (`backend/v*` -> backend image, `frontend/v*` -> frontend image),
@@ -368,6 +414,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6.0.3
         with:
+          persist-credentials: false
           # Full history + tags so `git log -- <dir>` (component hash) resolves.
           fetch-depth: 0
           fetch-tags: true
