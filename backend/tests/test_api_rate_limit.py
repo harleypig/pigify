@@ -254,6 +254,61 @@ class RateLimitApiTest(unittest.TestCase):
         self.assertEqual(third.status_code, 429)
         self.assertEqual(resolve.await_count, 2)
 
+    def test_every_recipe_route_draws_on_the_shared_budget(self) -> None:
+        # (method path, JSON body) for each of the five recipe routes.
+        routes = {
+            "resolve": ("/api/recipes/resolve", _recipe()),
+            "resolve_saved": ("/api/recipes/r1/resolve", None),
+            "play": ("/api/recipes/r1/play", {}),
+            "play_adhoc": ("/api/recipes/play-adhoc", _recipe()),
+            "materialize": ("/api/recipes/r1/materialize", {}),
+        }
+        result = ResolveResult(tracks=[], bucket_counts=[0])
+
+        for target, (path, body) in routes.items():
+            # Spend the one-request budget on a different route, then expect
+            # the target to be refused before its handler runs.
+            spender = "play_adhoc" if target == "resolve" else "resolve"
+            spend_path, spend_body = routes[spender]
+
+            with self.subTest(target=target):
+                rate_limit_mod.reset()
+                client = self._client()
+
+                with (
+                    patch.object(settings, "RATE_LIMIT_RECIPE_RESOLVE", 1),
+                    patch.object(
+                        recipes_mod, "resolve_recipe", AsyncMock(return_value=result)
+                    ),
+                    patch.object(
+                        recipes_mod,
+                        "_load_recipe_payload",
+                        AsyncMock(return_value=_recipe()),
+                    ),
+                ):
+                    spent = client.post(spend_path, json=spend_body)
+                    resp = client.post(path, json=body)
+
+                self.assertNotEqual(spent.status_code, 429)
+                self.assertEqual(resp.status_code, 429)
+                self.assertIn("Retry-After", resp.headers)
+
+    def test_buckets_are_independent(self) -> None:
+        client = self._client()
+        body = {"track_ids": ["t1"], "sources": ["audio_features"]}
+
+        with (
+            patch.object(settings, "RATE_LIMIT_PLAYLIST_QUEUE", 1),
+            patch.object(settings, "RATE_LIMIT_PLAYLIST_HYDRATE", 1),
+        ):
+            queued = self._queue(client)
+            hydrated = client.post("/api/playlists/p1/hydrate", json=body)
+            queue_again = self._queue(client)
+
+        self.assertEqual(queued.status_code, 200)
+        self.assertEqual(hydrated.status_code, 200)
+        self.assertEqual(queue_again.status_code, 429)
+
     # ----- the all_playlists cap, end to end ------------------------------
 
     def test_recipe_over_the_playlist_cap_is_422(self) -> None:
