@@ -99,8 +99,10 @@ See `INTEGRATIONS.md`.
 The endpoints that fan out to Spotify and Last.fm are rate limited per
 signed-in user, in process memory (one backend worker per instance). A
 request over the limit gets `429 Too Many Requests` with a `Retry-After`
-header, and does no upstream work. Each limit counts requests per
-`RATE_LIMIT_WINDOW_SEC` (default 60), and `0` turns that limit off:
+header, and does no upstream work. A session holding a token but no
+Spotify id cannot be attributed to a user, so it gets `401` instead. Each
+limit counts requests per `RATE_LIMIT_WINDOW_SEC` (default 60), and `0`
+turns that limit off:
 
 | Setting | Default | Covers |
 |---------|---------|--------|
@@ -110,10 +112,12 @@ header, and does no upstream work. Each limit counts requests per
 | `RATE_LIMIT_PLAYLIST_TRACKS_ALL` | 30 | `GET /api/playlists/{id}/tracks?all=true` |
 
 A recipe source reads at most `RECIPE_MAX_PLAYLISTS` playlists (default
-200). An `all_playlists` source stops listing past the cap, and a source
-over it, or a `playlists:` list longer than it, is refused with a 422
-instead of paging the whole library. Outbound concurrency is capped
-separately by `PLAYLIST_FETCH_CONCURRENCY` and `LASTFM_HYDRATE_CONCURRENCY`.
+200; `0` means no cap). An `all_playlists` source stops listing past the
+cap, and a source over it, or a `playlists:` list with more distinct
+playlists than it, is refused with a 422 instead of paging the whole
+library. Any of these five settings set negative is refused at startup.
+Outbound concurrency is capped separately by `PLAYLIST_FETCH_CONCURRENCY`
+and `LASTFM_HYDRATE_CONCURRENCY`.
 
 ## Persistence
 

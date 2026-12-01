@@ -114,13 +114,13 @@ class Settings(BaseSettings):
     PLAYLIST_FETCH_CONCURRENCY: int = 8
     # Most playlists one recipe source may read: `all_playlists` stops paging
     # past it and a `playlists:` list longer than it is refused, rather than
-    # walking the whole library.
+    # walking the whole library. 0 means no cap; negative is refused at load.
     RECIPE_MAX_PLAYLISTS: int = 200
 
     # Per-user rate limits on the endpoints that fan out to Spotify/Last.fm:
     # requests allowed per RATE_LIMIT_WINDOW_SEC, counted in process (one
     # worker per instance). Over the limit gets a 429 with Retry-After. Set
-    # a limit to 0 to turn it off.
+    # a limit to 0 to turn it off; negative is refused at load.
     RATE_LIMIT_WINDOW_SEC: int = 60
     # Recipe resolve, play, play-adhoc and materialize share one budget.
     RATE_LIMIT_RECIPE_RESOLVE: int = 10
@@ -245,6 +245,21 @@ class Settings(BaseSettings):
                 "development (via .env or a *_FILE secret); refusing to boot "
                 "without them."
             )
+        return self
+
+    @model_validator(mode="after")
+    def _limits_not_negative(self) -> "Settings":
+        # 0 already means "off" for each of these, so a negative value has no
+        # meaning of its own; refuse it rather than guess.
+        for name in (
+            "RECIPE_MAX_PLAYLISTS",
+            "RATE_LIMIT_RECIPE_RESOLVE",
+            "RATE_LIMIT_PLAYLIST_HYDRATE",
+            "RATE_LIMIT_PLAYLIST_QUEUE",
+            "RATE_LIMIT_PLAYLIST_TRACKS_ALL",
+        ):
+            if getattr(self, name) < 0:
+                raise ValueError(f"{name} must be 0 (off) or a positive number.")
         return self
 
     @model_validator(mode="after")

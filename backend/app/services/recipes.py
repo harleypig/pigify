@@ -102,14 +102,24 @@ class StoredRecipe(Recipe):
 class RecipeSourceTooLargeError(ValueError):
     """A source reaches more playlists than ``RECIPE_MAX_PLAYLISTS``.
 
-    The message is fixed text naming the cap, safe to show the user.
+    The message is fixed text naming the cap, safe to show the user. An
+    explicit ``playlists:`` list and ``all_playlists`` get different advice,
+    since only the second is fixed by picking specific playlists.
     """
 
-    def __init__(self, cap: int) -> None:
-        super().__init__(
-            f"This recipe reads more than {cap} playlists, the most one source "
-            "may use. Pick specific playlists instead."
-        )
+    def __init__(self, cap: int, *, explicit: bool) -> None:
+        if explicit:
+            message = (
+                f"This recipe lists more than {cap} playlists, the most one "
+                "source may use. Remove some playlists from it."
+            )
+        else:
+            message = (
+                f"Your library has more than {cap} playlists, the most one "
+                "source may use, so all_playlists cannot run. Pick specific "
+                "playlists instead."
+            )
+        super().__init__(message)
 
 
 async def _load_liked_tracks(spotify: SpotifyService, max_tracks: int) -> list[Track]:
@@ -134,17 +144,17 @@ async def _load_liked_tracks(spotify: SpotifyService, max_tracks: int) -> list[T
 
 
 async def _list_all_user_playlist_ids(
-    spotify: SpotifyService, max_ids: int
+    spotify: SpotifyService, max_ids: int | None
 ) -> list[str]:
     """Page through the playlists the user owns or follows, returning IDs.
 
     Stops paging once more than ``max_ids`` are collected, so the result is
-    over ``max_ids`` exactly when the library is.
+    over ``max_ids`` exactly when the library is. ``None`` pages them all.
     """
     ids: list[str] = []
     offset = 0
     page_size = 50
-    while len(ids) <= max_ids:
+    while max_ids is None or len(ids) <= max_ids:
         page = await spotify.get_user_playlists(limit=page_size, offset=offset)
         if not page:
             break
@@ -184,13 +194,18 @@ async def _load_source_tracks(
         return tracks, {t.id: [pid] for t in tracks if t.id}
 
     if source.startswith("playlists:") or source == "all_playlists":
-        cap = settings.RECIPE_MAX_PLAYLISTS
-        if source == "all_playlists":
-            pids = await _list_all_user_playlist_ids(spotify, cap)
+        # 0 means no cap.
+        cap = settings.RECIPE_MAX_PLAYLISTS or None
+        explicit = source != "all_playlists"
+        if explicit:
+            listed = (p.strip() for p in source.split(":", 1)[1].split(","))
+            # De-duplicate (order kept) so a repeated id neither counts twice
+            # against the cap nor is fetched twice.
+            pids = list(dict.fromkeys(p for p in listed if p))
         else:
-            pids = [p.strip() for p in source.split(":", 1)[1].split(",") if p.strip()]
-        if len(pids) > cap:
-            raise RecipeSourceTooLargeError(cap)
+            pids = await _list_all_user_playlist_ids(spotify, cap)
+        if cap is not None and len(pids) > cap:
+            raise RecipeSourceTooLargeError(cap, explicit=explicit)
         if not pids:
             return [], {}
         # Fetch concurrently, but cap parallelism to avoid hammering Spotify.

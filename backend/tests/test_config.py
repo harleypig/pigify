@@ -336,5 +336,29 @@ class TestHostUrlDerivation(unittest.TestCase):
         self.assertEqual(s.SPOTIFY_REDIRECT_URI, "https://pigify.example.com/cb")
 
 
+class TestLimitSettings(unittest.TestCase):
+    _NAMES = (
+        "RECIPE_MAX_PLAYLISTS",
+        "RATE_LIMIT_RECIPE_RESOLVE",
+        "RATE_LIMIT_PLAYLIST_HYDRATE",
+        "RATE_LIMIT_PLAYLIST_QUEUE",
+        "RATE_LIMIT_PLAYLIST_TRACKS_ALL",
+    )
+
+    def test_zero_is_accepted_as_off(self):
+        for name in self._NAMES:
+            with self.subTest(name=name):
+                s = Settings(_env_file=None, **{name: 0})
+                self.assertEqual(getattr(s, name), 0)
+
+    def test_negative_is_refused(self):
+        for name in self._NAMES:
+            with (
+                self.subTest(name=name),
+                self.assertRaisesRegex(ValueError, name),
+            ):
+                Settings(_env_file=None, **{name: -1})
+
+
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()

@@ -83,16 +83,49 @@ class AllPlaylistsCapTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(spotify.get_all_playlist_tracks.await_count, 120)
         self.assertEqual(result.bucket_counts, [50])
 
+    async def test_all_playlists_message_suggests_picking_playlists(self) -> None:
+        with (
+            patch.object(settings, "RECIPE_MAX_PLAYLISTS", 1),
+            self.assertRaisesRegex(RecipeSourceTooLargeError, "Pick specific"),
+        ):
+            await resolve_recipe(_recipe("all_playlists"), _paging_spotify(2))
+
     async def test_explicit_playlist_list_over_the_cap_raises(self) -> None:
         spotify = _paging_spotify(0)
 
         with (
             patch.object(settings, "RECIPE_MAX_PLAYLISTS", 2),
-            self.assertRaises(RecipeSourceTooLargeError),
+            self.assertRaises(RecipeSourceTooLargeError) as caught,
         ):
             await resolve_recipe(_recipe("playlists:a,b,c"), spotify)
 
+        # Someone who already picked playlists is told to remove some, not
+        # to pick specific ones.
+        message = str(caught.exception)
+        self.assertIn("lists more than 2 playlists", message)
+        self.assertIn("Remove some playlists", message)
+        self.assertNotIn("Pick specific", message)
         spotify.get_all_playlist_tracks.assert_not_awaited()
+
+    async def test_explicit_list_duplicates_count_once(self) -> None:
+        spotify = _paging_spotify(0)
+
+        with patch.object(settings, "RECIPE_MAX_PLAYLISTS", 2):
+            await resolve_recipe(_recipe("playlists:a, b,a,b"), spotify)
+
+        fetched = [c.args[0] for c in spotify.get_all_playlist_tracks.await_args_list]
+        self.assertEqual(fetched, ["a", "b"])
+
+    async def test_zero_cap_means_no_cap(self) -> None:
+        spotify = _paging_spotify(300)
+
+        with patch.object(settings, "RECIPE_MAX_PLAYLISTS", 0):
+            await resolve_recipe(_recipe("all_playlists"), spotify)
+            await resolve_recipe(_recipe("playlists:a,b,c"), spotify)
+
+        # Every page of the library was listed, and every playlist read.
+        self.assertEqual(spotify.get_user_playlists.await_count, 7)
+        self.assertEqual(spotify.get_all_playlist_tracks.await_count, 303)
 
 
 if __name__ == "__main__":

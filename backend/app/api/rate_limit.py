@@ -36,9 +36,10 @@ def reset() -> None:
 def enforce(request: Request, bucket: str, limit: int) -> None:
     """Count this request against ``bucket``, or raise 429 when over ``limit``.
 
-    ``limit`` is requests per ``RATE_LIMIT_WINDOW_SEC``; 0 or less disables
-    the check. The 429 carries a ``Retry-After`` of whole seconds until the
-    oldest request in the window ages out.
+    ``limit`` is requests per ``RATE_LIMIT_WINDOW_SEC``; 0 disables the
+    check (settings refuse a negative value). The 429 carries a
+    ``Retry-After`` of whole seconds until the oldest request in the window
+    ages out. A session with a token but no Spotify id gets a 401.
     """
     if limit <= 0:
         return
