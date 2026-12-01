@@ -156,7 +156,11 @@ poetry run alembic -c migrations/user/alembic.ini revision -m "msg"
 
 ## Branching & commits
 
-Feature branches (`feature/<name>`); conventional commits; end
-AI-authored commits and pull requests with the
-`Co-Authored-By: AI Agent <noreply@harleypig.com>` trailer. Do not push to
-the default branch directly or open/merge PRs without explicit approval.
+Branches take the form the worktree tooling generates,
+`<type>/<issue#>-<words>`; conventional commits; end AI-authored commits
+and pull requests with the
+`Co-Authored-By: AI Agent <noreply@harleypig.com>` trailer. Never push to
+the default branch directly. This repository opts in to the autonomous
+resolve-task setting, so a trivial or small item proceeds without the ask
+once that skill's guardrails hold, and to the auto-merge sentinel, so a
+pull request merges once its CI is green.
