@@ -164,8 +164,8 @@ jobs:
   semgrep:
     # SAST over the source. Gates (non-zero exit) on ERROR + WARNING. Pinned
     # OSS image, public registry rule packs, no Semgrep Cloud / token. A
-    # reviewed finding is suppressed inline with `# nosemgrep: <rule-id>` +
-    # reason (see rules/semgrep.md). The job always runs (so it reports a
+    # reviewed finding is suppressed inline with `# nosemgrep: <rule-id>`
+    # plus a reason on the same line. The job always runs (so it reports a
     # status for the required check) but the scan step only runs when source
     # changed — a docs-only PR is an instant green no-op.
     name: Semgrep

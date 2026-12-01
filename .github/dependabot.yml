@@ -1,4 +1,4 @@
-# Dependabot config. See the global rules/dependabot.md.
+# Dependabot config.
 # Weekly, minor/patch grouped per ecosystem (majors come as individual PRs
 # for individual review). Covers every shipped manifest, including the
 # Dockerfile base images (docker) and workflow action pins (github-actions).
