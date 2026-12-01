@@ -318,7 +318,11 @@ jobs:
 
       - name: ZAP baseline (frontend over HTTPS; allowlisted)
         if: ${{ steps.changes.outputs.src == 'true' }}
+        # ZAP runs as its own `zap` user (uid 1000), which cannot write the
+        # runner-owned mount; without this it cannot copy its zap.yaml in,
+        # and any report flag added later would fail the same way.
         run: |
+          chmod a+w .zap
           docker run --rm --network host --volume "$PWD/.zap:/zap/wrk:rw" \
             "$ZAP_IMAGE" zap-baseline.py -t https://127.0.0.1:8080 -c baseline-rules.tsv
 
