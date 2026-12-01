@@ -58,7 +58,10 @@ jobs:
 
       - uses: actions/setup-node@v6.4.0
         with:
-          node-version: "22"
+          # The major the frontend image builds on (node:26-alpine in
+          # frontend/Dockerfile), so the tested runtime is the shipped one.
+          # Move the two together.
+          node-version: "26"
 
       - name: Install frontend dependencies
         working-directory: frontend
