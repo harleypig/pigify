@@ -202,7 +202,7 @@ the QA rule names:
 | 3 | Type-check | **Active** — `pyright app` (0 errors, no suppressions), `tsc --noEmit`. |
 | 4 | Code smell / complexity | **Active** — covered by ruff (B/C4/SIM/RUF) + biome recommended. |
 | 5 | Security (SAST/SCA/DAST/secrets) | **Active** — semgrep + osv-scanner + trivy + ZAP baseline in CI; dependabot; gitleaks + detect-private-key in pre-commit. See `.github/`. |
-| 6 | Tests | **Active** — backend pytest (365), frontend Vitest (229: jsdom+RTL across all components plus co-located `*.helpers.ts` pure-helper modules). e2e via Playwright still planned (TODO.md). |
+| 6 | Tests | **Active** — backend pytest, frontend Vitest (jsdom+RTL across all components plus co-located `*.helpers.ts` pure-helper modules). Count them with `poetry run pytest --collect-only -o addopts= -q` and `npx vitest list` (one line per test). e2e via Playwright still planned (TODO.md). |
 | 7 | UI/UX & accessibility | **Off (manual)** — no automated a11y yet; biome a11y rules cover some. Manual pass during review. |
 | 8 | End-to-end | **Planned** — no Playwright suite yet; exercise critical flows manually. |
 | 9 | Compatibility | **Active** (backend) — Python 3.12/3.14 CI matrix. Single web target otherwise; desktop/mobile are future (see top). |
@@ -210,8 +210,9 @@ the QA rule names:
 | 11 | Reliability & observability | **Off** — `/health` + `/api/health/db` liveness only; no metrics/alerting yet. |
 | 12 | Build | **Active** — `docker compose build`; `npm run build`; trivy image scan in CI. |
 | 13 | Documentation | **Active** — README + `docs/` + this file; markdownlint (`.markdownlint.json`) wired into pre-commit. Generated "What's new" changelog regenerated as a pre-PR prep step (`npm run generate:changelog`, then commit — never in CI); see `WORKFLOW.md`. |
-| 14 | Code review | **Informal** — solo repo; PRs self-reviewed (or via the pr-review tooling). |
+| 14 | Code review | **Off** — solo repo, so no human peer review is required; PRs are self-reviewed (or via the pr-review tooling). |
 | 15 | CI | **Active** — `.github/workflows/ci.yml` runs the above and gates merges. |
+| 16 | Safety | **N/A** — moves no money and controls no device; it changes only the signed-in user's own Spotify library and playlists, at that user's request. |
 
 For the conventions tooling can't enforce (naming, paragraph spacing,
 section/function separators, comment wrap, Rule of Three, efficiency),
