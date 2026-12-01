@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,6 +39,10 @@ async def get_by_code(session: AsyncSession, code: str) -> Invite | None:
     ).scalar_one_or_none()
 
 
+async def get(session: AsyncSession, invite_id: int) -> Invite | None:
+    return await session.get(Invite, invite_id)
+
+
 async def mark_activated(session: AsyncSession, invite_id: int) -> None:
     """Burn an invite: record the activation time (single-use)."""
     invite = await session.get(Invite, invite_id)
@@ -47,13 +51,60 @@ async def mark_activated(session: AsyncSession, invite_id: int) -> None:
 
 
 async def revoke(session: AsyncSession, code: str) -> bool:
-    """Mark an invite revoked. Returns False if no such code."""
+    """Mark an invite revoked and drop its refresh token.
+
+    Returns False if no such code.
+    """
     invite = await get_by_code(session, code)
     if invite is None:
         return False
     if invite.revoked_at is None:
         invite.revoked_at = datetime.now(UTC)
+    invite.refresh_token = None
     return True
+
+
+def _as_utc(dt: datetime) -> datetime:
+    """Normalise a stored datetime to UTC-aware (SQLite returns it naive)."""
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+
+
+def is_finished(invite: Invite, now: datetime) -> bool:
+    """True once nothing can use the invite's refresh token again.
+
+    That is: revoked; never redeemed and past its redeem window; or redeemed
+    and past the session it started. The session's deadline is taken before
+    `activated_at` is written, so `activated_at + ttl_seconds` is never
+    earlier than the moment the session itself expires.
+    """
+    if invite.revoked_at is not None:
+        return True
+    if invite.activated_at is None:
+        return invite.redeem_by is not None and now >= _as_utc(invite.redeem_by)
+    session_end = _as_utc(invite.activated_at) + timedelta(seconds=invite.ttl_seconds)
+    return now >= session_end
+
+
+async def replace_refresh_token(
+    session: AsyncSession, invite_id: int, refresh_token: str, now: datetime
+) -> None:
+    """Store a rotated refresh token, unless the invite has finished since."""
+    invite = await get(session, invite_id)
+    if invite is not None and not is_finished(invite, now):
+        invite.refresh_token = refresh_token
+
+
+async def clear_finished_tokens(session: AsyncSession, now: datetime) -> int:
+    """Null the refresh token of every finished invite. Returns the count."""
+    holding = (
+        await session.execute(select(Invite).where(Invite.refresh_token.is_not(None)))
+    ).scalars()
+    cleared = 0
+    for invite in holding:
+        if is_finished(invite, now):
+            invite.refresh_token = None
+            cleared += 1
+    return cleared
 
 
 async def list_all(session: AsyncSession) -> list[Invite]:
