@@ -99,23 +99,31 @@ jobs:
       - uses: dorny/paths-filter@v4.0.1
         id: changes
         with:
+          # `every`: a file counts only when it matches all of a filter's
+          # patterns, which is what lets a `!` line exclude. So each path is
+          # its own filter, and the conditions below OR them.
+          predicate-quantifier: every
           filters: |
             backend:
               - 'backend/**'
-              - '.github/workflows/ci.yml'
             frontend:
               - 'frontend/**'
+              # Regenerated in every PR as it lands, so counting it rebuilt
+              # the image on every PR. It is data; the release job builds
+              # and scans the image with it at tag time.
+              - '!frontend/src/data/changelog.ts'
+            workflow:
               - '.github/workflows/ci.yml'
 
       - uses: docker/setup-buildx-action@v4.1.0
-        if: ${{ steps.changes.outputs.backend == 'true' || steps.changes.outputs.frontend == 'true' }}
+        if: ${{ steps.changes.outputs.changes != '[]' }}
 
       # The DB cache is for currency, not reuse: trivy's DB moves several
       # times a day, so one key per UTC day shares it across that day's
       # runs, and restore-keys falls back to the newest older day.
       - name: Trivy DB cache key
         id: trivy-key
-        if: ${{ steps.changes.outputs.backend == 'true' || steps.changes.outputs.frontend == 'true' }}
+        if: ${{ steps.changes.outputs.changes != '[]' }}
         run: echo "key=trivy-db-$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
       # The scans run trivy as the runner user, so the cache it writes is
@@ -125,7 +133,7 @@ jobs:
       # finding gives. mkdir first, or docker creates the dir root-owned.
       - name: Restore trivy DB
         id: trivy-cache
-        if: ${{ steps.changes.outputs.backend == 'true' || steps.changes.outputs.frontend == 'true' }}
+        if: ${{ steps.changes.outputs.changes != '[]' }}
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ${{ runner.temp }}/trivy-cache
@@ -133,7 +141,7 @@ jobs:
           restore-keys: trivy-db-
 
       - name: Build + load backend image
-        if: ${{ steps.changes.outputs.backend == 'true' }}
+        if: ${{ steps.changes.outputs.backend == 'true' || steps.changes.outputs.workflow == 'true' }}
         uses: docker/build-push-action@v7.2.0
         with:
           context: ./backend
@@ -142,7 +150,7 @@ jobs:
           tags: pigify-backend:ci
 
       - name: Scan backend image (trivy)
-        if: ${{ steps.changes.outputs.backend == 'true' }}
+        if: ${{ steps.changes.outputs.backend == 'true' || steps.changes.outputs.workflow == 'true' }}
         run: |
           mkdir -p "${{ runner.temp }}/trivy-cache"
           docker run --rm \
@@ -155,7 +163,7 @@ jobs:
             --no-progress pigify-backend:ci
 
       - name: Build + load frontend image
-        if: ${{ steps.changes.outputs.frontend == 'true' }}
+        if: ${{ steps.changes.outputs.frontend == 'true' || steps.changes.outputs.workflow == 'true' }}
         uses: docker/build-push-action@v7.2.0
         with:
           context: ./frontend
@@ -164,7 +172,7 @@ jobs:
           tags: pigify-frontend:ci
 
       - name: Scan frontend image (trivy)
-        if: ${{ steps.changes.outputs.frontend == 'true' }}
+        if: ${{ steps.changes.outputs.frontend == 'true' || steps.changes.outputs.workflow == 'true' }}
         run: |
           mkdir -p "${{ runner.temp }}/trivy-cache"
           docker run --rm \
@@ -277,16 +285,24 @@ jobs:
       - uses: dorny/paths-filter@v4.0.1
         id: changes
         with:
+          # `every` so the changelog can be excluded, as in the Build job:
+          # each path is its own filter, and any match means a change.
+          predicate-quantifier: every
           filters: |
-            src:
+            backend:
               - 'backend/**'
+            frontend:
               - 'frontend/**'
+              - '!frontend/src/data/changelog.ts'
+            docker:
               - 'docker/**'
+            zap:
               - '.zap/**'
+            workflow:
               - '.github/workflows/ci.yml'
 
       - name: Generate throwaway TLS cert + dummy secrets
-        if: ${{ steps.changes.outputs.src == 'true' }}
+        if: ${{ steps.changes.outputs.changes != '[]' }}
         run: |
           openssl req -x509 -newkey rsa:2048 -nodes \
             -keyout docker/certs/dev-key.pem -out docker/certs/dev-cert.pem \
@@ -298,7 +314,7 @@ jobs:
           printf 'ci-not-a-real-secret-key' > docker/secrets/secret_key.txt
 
       - name: Bring up the stack
-        if: ${{ steps.changes.outputs.src == 'true' }}
+        if: ${{ steps.changes.outputs.changes != '[]' }}
         # Spotify client id/secret are now optional secrets (file-or-env), so
         # point the *_FILE vars at the dummy files written above. Paths are
         # relative to the compose-file dir (docker/), matching the secret_key
@@ -309,7 +325,7 @@ jobs:
         run: docker compose up -d --build
 
       - name: Wait for the stack to be ready
-        if: ${{ steps.changes.outputs.src == 'true' }}
+        if: ${{ steps.changes.outputs.changes != '[]' }}
         run: |
           for i in $(seq 1 40); do
             fe=$(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:8080/ || true)
@@ -320,7 +336,7 @@ jobs:
           echo "stack did not become ready"; docker compose logs; exit 1
 
       - name: ZAP baseline (frontend over HTTPS; allowlisted)
-        if: ${{ steps.changes.outputs.src == 'true' }}
+        if: ${{ steps.changes.outputs.changes != '[]' }}
         # ZAP runs as its own `zap` user (uid 1000), which cannot write the
         # runner-owned mount; without this it cannot copy its zap.yaml in,
         # and any report flag added later would fail the same way.
@@ -330,7 +346,7 @@ jobs:
             "$ZAP_IMAGE" zap-baseline.py -t https://127.0.0.1:8080 -c baseline-rules.tsv
 
       - name: Tear down
-        if: ${{ always() && steps.changes.outputs.src == 'true' }}
+        if: ${{ always() && steps.changes.outputs.changes != '[]' }}
         run: docker compose down -v
 
   release:
