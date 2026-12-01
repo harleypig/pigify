@@ -156,6 +156,7 @@ poetry run alembic -c migrations/user/alembic.ini revision -m "msg"
 
 ## Branching & commits
 
-Feature branches (`feature/<name>`); conventional commits; keep the
-`Co-Authored-By: Claude` footer on AI-assisted commits. Do not push to
+Feature branches (`feature/<name>`); conventional commits; end
+AI-authored commits and pull requests with the
+`Co-Authored-By: AI Agent <noreply@harleypig.com>` trailer. Do not push to
 the default branch directly or open/merge PRs without explicit approval.
