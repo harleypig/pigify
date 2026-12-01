@@ -84,6 +84,9 @@ jobs:
     name: Build
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
+    # Slowest healthy run 84s (8 runs, 2026-11-23/24); 10 leaves room for a
+    # cold build of both images.
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: read
@@ -171,6 +174,8 @@ jobs:
     name: Semgrep
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
+    # Slowest healthy run 32s (8 runs, 2026-11-23/24), plus the image pull.
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
@@ -203,6 +208,8 @@ jobs:
     name: OSV-Scanner
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
+    # Slowest healthy run 17s (8 runs, 2026-11-23/24), plus the image pull.
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
@@ -227,6 +234,9 @@ jobs:
     name: DAST (ZAP baseline)
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
+    # Slowest healthy run 157s (8 runs, 2026-11-23/24); the stack build is
+    # most of it.
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: read
@@ -303,6 +313,8 @@ jobs:
       ${{ startsWith(github.ref, 'refs/tags/backend/v')
           || startsWith(github.ref, 'refs/tags/frontend/v') }}
     runs-on: ubuntu-latest
+    # Slowest healthy run 50s (the last 4 tag runs); 10 covers a cold build.
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write
