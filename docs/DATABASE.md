@@ -10,7 +10,9 @@ playlist recipes, sync state, and so on.
 - **System DB** — one shared SQLite file, by default `$DATA_DIR/pigify.db`.
   Holds `users` (Spotify id → internal id, db path), instance `settings`, a
   `schema_version` row, and `invites` (demo-invite codes — see
-  `DEPLOYMENT.md`).
+  `DEPLOYMENT.md`). A real invite's `refresh_token` is held only while the
+  invite can still be used: it is cleared on revoke, and a background sweep
+  clears it once the redeem window or the redeemed session has ended.
 - **Per-user DB** — one SQLite file per Spotify user, by default
   `$DATA_DIR/users/<spotify_id>.db`. Holds the user's `service_connections`,
   `track_stats`, `enrichment_cache`, `saved_sorts`, `saved_filters`,
