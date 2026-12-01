@@ -80,6 +80,19 @@ class ClearFinishedInviteTokensMigrationTest(unittest.TestCase):
             activated_at=now - timedelta(minutes=10),
             revoked_at=now,
         )
+        # Redeemed just before the deadline: the live session outranks a
+        # redeem window that has since closed.
+        self._insert(
+            "session-live-past-redeem-by",
+            activated_at=now - timedelta(minutes=10),
+            redeem_by=now - timedelta(minutes=5),
+        )
+        self._insert(
+            "session-over-redeem-by-open",
+            ttl_seconds=600,
+            activated_at=now - timedelta(hours=1),
+            redeem_by=now + timedelta(days=1),
+        )
 
         command.upgrade(self.cfg, "head")
 
@@ -93,6 +106,8 @@ class ClearFinishedInviteTokensMigrationTest(unittest.TestCase):
                 "session-over": None,
                 "revoked-unused": None,
                 "revoked-live": None,
+                "session-live-past-redeem-by": _TOKEN,
+                "session-over-redeem-by-open": None,
             },
         )
 

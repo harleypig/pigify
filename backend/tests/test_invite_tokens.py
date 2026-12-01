@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from contextlib import AbstractContextManager
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -21,6 +22,7 @@ from app.auth.session import require_fresh_token
 from app.db.repositories import invites as invites_repo
 from app.db.session import system_session_scope
 from app.models.playlist import User
+from app.services.spotify import SpotifyService
 from tests._helpers import IsolatedDBTestCase
 
 _TOKEN = "demo-account-refresh-token"
@@ -64,6 +66,20 @@ def _spotify(refresh: AsyncMock) -> MagicMock:
     return cls
 
 
+def _no_cookie_refresh() -> AbstractContextManager[AsyncMock]:
+    """Stub the cookie-token refresh path so it never reaches Spotify.
+
+    A regression that puts the refresh token back in the cookie sends
+    require_fresh_token down that path; without this it calls the real
+    token endpoint.
+    """
+    return patch.object(
+        SpotifyService,
+        "refresh_access_token",
+        AsyncMock(side_effect=AssertionError("refreshed from the cookie")),
+    )
+
+
 class RedeemKeepsTokenServerSideTests(IsolatedDBTestCase):
     async def _redeem(self, refresh: AsyncMock) -> _Req:
         await _seed("real", kind="real", refresh_token=_TOKEN, ttl_seconds=7200)
@@ -105,7 +121,10 @@ class RedeemKeepsTokenServerSideTests(IsolatedDBTestCase):
         refresh.reset_mock()
         refresh.return_value = {"access_token": "a2", "expires_in": 3600}
 
-        with patch.object(invites_svc, "SpotifyService", _spotify(refresh)):
+        with (
+            patch.object(invites_svc, "SpotifyService", _spotify(refresh)),
+            _no_cookie_refresh(),
+        ):
             token = await require_fresh_token(req)  # type: ignore[arg-type]
 
         self.assertEqual(token, "a2")
@@ -119,7 +138,10 @@ class RedeemKeepsTokenServerSideTests(IsolatedDBTestCase):
         await _set("real", revoked_at=datetime.now(UTC))
         refresh.reset_mock()
 
-        with patch.object(invites_svc, "SpotifyService", _spotify(refresh)):
+        with (
+            patch.object(invites_svc, "SpotifyService", _spotify(refresh)),
+            _no_cookie_refresh(),
+        ):
             token = await require_fresh_token(req)  # type: ignore[arg-type]
 
         self.assertEqual(token, "a1")
@@ -133,7 +155,10 @@ class RedeemKeepsTokenServerSideTests(IsolatedDBTestCase):
         await _set("real", activated_at=datetime.now(UTC) - timedelta(hours=3))
         refresh.reset_mock()
 
-        with patch.object(invites_svc, "SpotifyService", _spotify(refresh)):
+        with (
+            patch.object(invites_svc, "SpotifyService", _spotify(refresh)),
+            _no_cookie_refresh(),
+        ):
             await require_fresh_token(req)  # type: ignore[arg-type]
 
         refresh.assert_not_awaited()
@@ -182,13 +207,45 @@ class ExpiryClearsTokenTests(IsolatedDBTestCase):
         await _set("session-over", activated_at=now - timedelta(minutes=11))
         await _seed("revoked", kind="real", refresh_token=_TOKEN)
         await _set("revoked", revoked_at=now)
+        # Redeemed just before the deadline: the live session outranks a
+        # redeem window that has since closed.
+        await _seed(
+            "session-live-past-redeem-by",
+            kind="real",
+            refresh_token=_TOKEN,
+            ttl_seconds=3600,
+            redeem_by=now - timedelta(minutes=5),
+        )
+        await _set(
+            "session-live-past-redeem-by", activated_at=now - timedelta(minutes=10)
+        )
+        await _seed(
+            "session-over-redeem-by-open",
+            kind="real",
+            refresh_token=_TOKEN,
+            ttl_seconds=600,
+            redeem_by=now + timedelta(days=1),
+        )
+        await _set(
+            "session-over-redeem-by-open", activated_at=now - timedelta(minutes=11)
+        )
 
         cleared = await invites_svc.clear_finished_invite_tokens()
 
-        self.assertEqual(cleared, 3)
-        for code in ("unused-live", "unused-window-open", "session-live"):
+        self.assertEqual(cleared, 4)
+        for code in (
+            "unused-live",
+            "unused-window-open",
+            "session-live",
+            "session-live-past-redeem-by",
+        ):
             self.assertEqual(await _stored_token(code), _TOKEN, code)
-        for code in ("unused-expired", "session-over", "revoked"):
+        for code in (
+            "unused-expired",
+            "session-over",
+            "revoked",
+            "session-over-redeem-by-open",
+        ):
             self.assertIsNone(await _stored_token(code), code)
 
     async def test_redeeming_an_expired_invite_clears_its_token(self) -> None:
