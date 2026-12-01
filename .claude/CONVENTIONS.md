@@ -44,9 +44,7 @@ examples/       user-facing copy-paste: image-based docker-compose.yml
 - **Lint + format: ruff** (`ruff check` + `ruff format`) — the repo's
   single Python lint/format tool, chosen as the Python rule's ruff option.
   Config in `backend/pyproject.toml` (`[tool.ruff]`).
-- **Type checking: pyright** (`pyright app`). One file
-  (`app/services/spotify.py`) carries a scoped `# pyright:` pragma for a
-  tracked deferred fix — see `TODO.md`.
+- **Type checking: pyright** (`pyright app`).
 - **Tests: pytest** (`backend/tests/`, mostly `unittest`-style, run under
   pytest). `asyncio_mode = "auto"`.
 - **Async SQLAlchemy 2.0** with a **two-tier SQLite** model: one shared
