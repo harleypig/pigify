@@ -4,8 +4,12 @@ A sliding-window count kept in process memory, keyed by bucket and session
 user. pigify runs one worker per instance, so this sees every request; under
 several workers each would keep its own count.
 
-A request with no session user is not counted: every limited route needs a
-session and refuses one without it before doing any upstream work.
+A request with no session at all is not counted: every limited route needs
+a token and refuses such a request with 401 before any upstream work. A
+session that holds a token but no Spotify id (a legacy cookie could) cannot
+be attributed to a user, so it is refused with 401 here rather than served
+unlimited. A client-IP key would pool every user behind a reverse proxy, and
+a token key would reset on each hourly refresh.
 """
 
 from __future__ import annotations
@@ -40,8 +44,11 @@ def enforce(request: Request, bucket: str, limit: int) -> None:
         return
 
     grant = read_grant(request)
-    if grant is None or not grant.spotify_id:
+    if grant is None:
         return
+
+    if not grant.spotify_id:
+        raise HTTPException(status_code=401, detail="Not authenticated")
 
     window = settings.RATE_LIMIT_WINDOW_SEC
     now = monotonic()

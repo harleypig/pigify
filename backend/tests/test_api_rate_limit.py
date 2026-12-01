@@ -36,6 +36,15 @@ def _build_app() -> FastAPI:
         establish_session(request, spotify_id=spotify_id, access_token="tok")
         return {"ok": spotify_id}
 
+    @app.post("/__test__/token-only/{shape}")
+    async def _token_only(request: Request, shape: str) -> dict[str, str]:
+        # A session holding a token but no usable Spotify id, as a legacy
+        # cookie could: the id key empty, or missing altogether.
+        request.session["access_token"] = "tok"
+        if shape == "empty":
+            request.session["spotify_user_id"] = ""
+        return {"ok": shape}
+
     return app
 
 
@@ -167,6 +176,21 @@ class RateLimitApiTest(unittest.TestCase):
         self.assertEqual(statuses, [401, 401, 401])
         self.spotify.add_to_queue.assert_not_awaited()
 
+    def test_token_session_without_spotify_id_is_never_unlimited(self) -> None:
+        for shape in ("empty", "missing"):
+            with self.subTest(shape=shape):
+                self.spotify.add_to_queue.reset_mock()
+                client = self._client(spotify_id=None)
+                client.post(f"/__test__/token-only/{shape}")
+
+                with patch.object(settings, "RATE_LIMIT_PLAYLIST_QUEUE", 1):
+                    statuses = [self._queue(client).status_code for _ in range(4)]
+
+                # It cannot be attributed to a user, so it is refused rather
+                # than served without a limit.
+                self.assertEqual(statuses, [401, 401, 401, 401])
+                self.spotify.add_to_queue.assert_not_awaited()
+
     # ----- which routes are limited ---------------------------------------
 
     def test_full_track_listing_is_limited_but_paged_listing_is_not(self) -> None:
@@ -183,6 +207,22 @@ class RateLimitApiTest(unittest.TestCase):
         self.assertEqual(all_second.status_code, 429)
         self.assertIn("Retry-After", all_second.headers)
         self.assertEqual(paged, [200, 200, 200])
+
+    def test_refused_full_listing_never_reads_the_token(self) -> None:
+        # Reading the token can refresh it upstream, so a refused request
+        # must not get that far.
+        client = self._client()
+        require_token = AsyncMock(return_value="tok")
+
+        with (
+            patch.object(settings, "RATE_LIMIT_PLAYLIST_TRACKS_ALL", 1),
+            patch.object(playlists_mod, "_require_token", require_token),
+        ):
+            client.get("/api/playlists/p1/tracks?all=true")
+            refused = client.get("/api/playlists/p1/tracks?all=true")
+
+        self.assertEqual(refused.status_code, 429)
+        self.assertEqual(require_token.await_count, 1)
 
     def test_hydrate_is_limited(self) -> None:
         client = self._client()

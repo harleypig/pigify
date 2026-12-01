@@ -340,13 +340,15 @@ async def get_playlist_tracks(
     all: bool = False,
 ):
     """Get tracks. With ?all=true, paginates through every track."""
-    spotify = SpotifyService(await _require_token(request))
     if all:
         # Only the full listing pages through the playlist, so only it is
-        # counted.
+        # counted, and before the token is read so a refused request cannot
+        # trigger an upstream token refresh.
         _enforce_rate_limit(
             request, "playlist_tracks_all", settings.RATE_LIMIT_PLAYLIST_TRACKS_ALL
         )
+    spotify = SpotifyService(await _require_token(request))
+    if all:
         return await spotify.get_all_playlist_tracks(playlist_id)
     return await spotify.get_playlist_tracks(playlist_id, limit=limit, offset=offset)
 
