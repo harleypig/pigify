@@ -53,11 +53,11 @@ jobs:
       matrix:
         python-version: ["3.12", "3.14"]
     steps:
-      - uses: actions/checkout@v6.0.3
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v6.2.0
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -68,19 +68,24 @@ jobs:
         working-directory: backend
         run: poetry install
 
-      - uses: actions/setup-node@v6.4.0
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           # The major the frontend image builds on (node:26-alpine in
           # frontend/Dockerfile), so the tested runtime is the shipped one.
           # Move the two together.
           node-version: "26"
+          # Off explicitly: this job also runs on release tags, which the
+          # publishing job waits on, and a dependency cache restored there is
+          # a poisoning path. (package.json names no packageManager, so the
+          # default would only switch caching on if one were added.)
+          package-manager-cache: false
 
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
 
       - name: Install pre-commit
-        run: pipx install pre-commit
+        run: pipx install pre-commit==4.7.0
 
       - name: Run check hooks
         # no-commit-to-branch is a local developer guard; in CI the checkout
@@ -106,11 +111,11 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v6.0.3
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
 
-      - uses: dorny/paths-filter@v4.0.1
+      - uses: dorny/paths-filter@fbd0ab8f3e69293af611ebaee6363fc25e6d187d # v4.0.1
         id: changes
         with:
           # `every`: a file counts only when it matches all of a filter's
@@ -129,7 +134,7 @@ jobs:
             workflow:
               - '.github/workflows/ci.yml'
 
-      - uses: docker/setup-buildx-action@v4.1.0
+      - uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
         if: ${{ steps.changes.outputs.changes != '[]' }}
 
       # The DB cache is for currency, not reuse: trivy's DB moves several
@@ -156,7 +161,7 @@ jobs:
 
       - name: Build + load backend image
         if: ${{ steps.changes.outputs.backend == 'true' || steps.changes.outputs.workflow == 'true' }}
-        uses: docker/build-push-action@v7.2.0
+        uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7.2.0
         with:
           context: ./backend
           push: false
@@ -178,7 +183,7 @@ jobs:
 
       - name: Build + load frontend image
         if: ${{ steps.changes.outputs.frontend == 'true' || steps.changes.outputs.workflow == 'true' }}
-        uses: docker/build-push-action@v7.2.0
+        uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7.2.0
         with:
           context: ./frontend
           push: false
@@ -229,11 +234,11 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v6.0.3
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
 
-      - uses: dorny/paths-filter@v4.0.1
+      - uses: dorny/paths-filter@fbd0ab8f3e69293af611ebaee6363fc25e6d187d # v4.0.1
         id: changes
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
@@ -264,7 +269,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6.0.3
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
 
@@ -298,11 +303,11 @@ jobs:
       # `docker compose` calls below find it without -f (CI has no .env).
       COMPOSE_FILE: docker/docker-compose.yml
     steps:
-      - uses: actions/checkout@v6.0.3
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
 
-      - uses: dorny/paths-filter@v4.0.1
+      - uses: dorny/paths-filter@fbd0ab8f3e69293af611ebaee6363fc25e6d187d # v4.0.1
         id: changes
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
@@ -348,7 +353,7 @@ jobs:
       - name: Wait for the stack to be ready
         if: ${{ startsWith(github.ref, 'refs/tags/') || steps.changes.outputs.changes != '[]' }}
         run: |
-          for i in $(seq 1 40); do
+          for _ in $(seq 1 40); do
             fe=$(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:8080/ || true)
             be=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/health || true)
             if [ "$fe" = "200" ] && [ "$be" = "200" ]; then echo "ready"; exit 0; fi

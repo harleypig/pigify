@@ -37,8 +37,25 @@ repos:
     hooks:
       - id: markdownlint
 
+  # GitHub Actions security audit (template injection, credential
+  # persistence, unpinned actions, cache poisoning, ...). Check-only; runs
+  # offline unless a GitHub token is in the environment.
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+
   - repo: local
     hooks:
+      # Workflow lint (syntax, expressions, and shellcheck over `run:`
+      # blocks). Runs in its own container pinned by digest, like hadolint,
+      # so it needs no local install and is identical in CI. Check-only.
+      - id: actionlint
+        name: actionlint (workflow lint)
+        language: docker_image
+        entry: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+        files: ^\.github/workflows/.*\.ya?ml$
+
       # Dockerfile lint. Runs hadolint in its own container (pinned by
       # digest) so it needs no local install and is identical in CI. Uses
       # the repo-local .hadolint.yaml. Check-only (hadolint has no
