@@ -42,8 +42,8 @@ examples/       user-facing copy-paste: image-based docker-compose.yml
   The package is `app`; imports are `app.X` (not `backend.app.X`). Run
   from `backend/`.
 - **Lint + format: ruff** (`ruff check` + `ruff format`) — the repo's
-  single Python lint/format tool. Do **not** add black/isort/flake8
-  alongside it. Config in `backend/pyproject.toml` (`[tool.ruff]`).
+  single Python lint/format tool, chosen as the Python rule's ruff option.
+  Config in `backend/pyproject.toml` (`[tool.ruff]`).
 - **Type checking: pyright** (`pyright app`). One file
   (`app/services/spotify.py`) carries a scoped `# pyright:` pragma for a
   tracked deferred fix — see `TODO.md`.
@@ -67,9 +67,8 @@ examples/       user-facing copy-paste: image-based docker-compose.yml
 - **Graceful Last.fm degradation:** with no `LASTFM_API_KEY`, Last.fm
   features are hidden; with a key but no per-user session, only public
   reads are exposed. Do not hard-fail when Last.fm is unconfigured.
-- **Error posture:** the service is an executable boundary — raise
-  `HTTPException` at the API edge; keep library/service code raising plain
-  exceptions.
+- **Error posture:** the code-style rule's error-handling posture; here,
+  `HTTPException` is raised at the API edge only.
 - **Auth seam:** all session access goes through `app/auth/session.py` — one
   `SessionGrant`, one expiry check, and `require_token` / `require_spotify_id`
   dependencies (no scattered `request.session.get(...)`). A development-only,
@@ -110,9 +109,7 @@ certs with `scripts/setup-ssl.sh`.
 ## Spotify Web API limitations
 
 Features the Spotify **Web API does not support** — verified, recorded here so
-they aren't re-attempted. (The generic "feature unsupported by an external
-API" process lives in the global `CLAUDE.md`; the global `rules/spotify.md` is
-the API policy.)
+they aren't re-attempted. The Spotify rule is the API policy.
 
 - **No playback-queue reorder.** The API exposes only `GET /me/player/queue`
   (read) and `POST /me/player/queue` (add one item); the live queue cannot be
@@ -123,12 +120,11 @@ the API policy.)
   /playlists/{id}/items`). A custom playlist-list order must be **pigify-local**
   (stored here, applied to the selector).
 
-When a request hits one of these, follow the global process: re-verify it's
-still unsupported against current docs (Context7 / `rules/spotify.md`), tell
-the user with the nearest alternative, and record it (an `ICEBOX:` note at the
-relevant code + here). These are Spotify-API facts (true for any Spotify app),
-kept local for now — promotable to the global `rules/spotify.md` if a second
-Spotify repo appears.
+When a request hits one of these, follow the shared agent instructions'
+steps for an unsupported external API (*Handling Feature Requests*); this
+list is pigify's record of the limitation. These are Spotify-API facts (true
+for any Spotify app), kept local for now — promotable to the Spotify rule if
+a second Spotify repo appears.
 
 **Decision — no `market` on track-data reads.** Track-data reads (playlist
 tracks, single track) deliberately omit `market` / `from_token`: it would

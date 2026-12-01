@@ -17,8 +17,8 @@ cross-language conventions.
   ```
 
 - Coverage today: reorder/coalesce logic, recipes persistence, saved
-  sorts persistence, scrobble queue + retry, cache cleanup. Cover both
-  success and failure paths; add a regression test with each bug fix.
+  sorts persistence, scrobble queue + retry, cache cleanup. The test bar
+  is the testing rule's.
 - Each test isolates its own SQLite DB(s) under a temp `DATA_DIR`; do not
   rely on the dev `pigify.db`.
 

@@ -109,26 +109,21 @@ npm test             # vitest
 npm run build        # production build
 ```
 
-## Merge-time finalization (docs only, after CI is green)
+## Merge-time finalization
 
 <!-- merge-finalization: enforce — this repo opts in to the global PreToolUse
      hook (~/.claude/hooks/merge-finalization.py), which hard-blocks a
      `gh pr merge` while completed `[x]` items remain in TODO.md / ROADMAP.md
      (i.e. this prune step was skipped). -->
 
-When a branch is ready to merge — i.e. **its PR's CI is already green** — do
-the doc-only finalization, and **only** this, before merging (the **ship-pr**
-skill's Step 4.5). It triggers one quick, docs-only CI run, then you merge.
+Pruning completed `[x]` items from `TODO.md` and `docs/ROADMAP.md`, and
+when to do it, is the **ship-pr** skill's finalization step.
 
-- **Prune completed items** from `TODO.md` and `docs/ROADMAP.md` — remove them
-  outright (do **not** leave them marked `[x]`), so the planning docs track
-  only open work. Do this only now, so an item is pruned exactly when the PR
-  that completes it lands (and nothing is removed for a PR that never does).
-- **Refresh the generated changelog.** The "What's new" changelog
-  (`frontend/src/data/changelog.ts`) is generated from git history
-  (auto-regenerated on `npm run dev` / `npm run build` via `predev` /
-  `prebuild`), but the committed copy drifts behind `master` as commits land.
-  Regenerate and commit it here:
+**Refresh the generated changelog.** The "What's new" changelog
+(`frontend/src/data/changelog.ts`) is generated from git history
+(auto-regenerated on `npm run dev` / `npm run build` via `predev` /
+`prebuild`), but the committed copy drifts behind `master` as commits land.
+Regenerate and commit it here:
 
 ```bash
 cd frontend
@@ -141,14 +136,9 @@ skill treats it as the Documentation-dimension prep action.
 
 ## Pre-commit
 
-Check-only hooks run on `git commit` (`.pre-commit-config.yaml`).
-Auto-fixers are **not** installed on commit — run them explicitly as the
-final step, then re-run the check config to confirm clean:
-
-```bash
-pre-commit run --all-files --config .pre-commit-config-fix.yaml
-pre-commit run --all-files
-```
+Check-only hooks run on `git commit` (`.pre-commit-config.yaml`); the
+auto-fixers live in `.pre-commit-config-fix.yaml` and are **not** installed
+on commit. Run the two in the order the pre-commit rule gives.
 
 ## Migrations
 
