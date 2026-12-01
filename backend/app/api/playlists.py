@@ -18,6 +18,7 @@ presets are migrated into the DB on first authenticated access.
 """
 
 import asyncio
+import logging
 import time
 from bisect import bisect_left
 from collections import defaultdict
@@ -35,6 +36,8 @@ from app.services import lastfm
 from app.services.connections import get_connection
 from app.services.sort_fields import SORT_FIELD_KEYS, SORT_FIELDS
 from app.services.spotify import SpotifyService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -380,9 +383,12 @@ async def hydrate_tracks(
     if "audio_features" in sources:
         try:
             features = await spotify.get_audio_features(track_ids)
-        except Exception as e:
+        except Exception:
+            # The exception text carries the upstream URL, so it goes to the
+            # log only.
+            logger.exception("hydrate: audio features request failed")
             features = {}
-            out["warnings"].append(f"audio_features: {e}")
+            out["warnings"].append("audio_features: Spotify request failed")
         if not features:
             out["warnings"].append(
                 "audio_features unavailable "

@@ -22,6 +22,7 @@ Design notes:
 from __future__ import annotations
 
 import asyncio
+import logging
 import random
 import time
 from collections.abc import Iterable
@@ -36,6 +37,8 @@ from app.models.playlist import Track
 from app.services import lastfm
 from app.services.sort_fields import SORT_FIELD_KEYS, get_sort_field
 from app.services.spotify import SpotifyService
+
+logger = logging.getLogger(__name__)
 
 # Process-wide TTL cache for `playlist_id -> display_name`. Playlist names
 # change rarely; caching them between resolves removes a per-recipe burst of
@@ -576,8 +579,11 @@ async def resolve_recipe(
 
         try:
             tracks, bucket_origins = await _load_source_tracks(spotify, bucket.source)
-        except Exception as e:
-            warnings.append(f"Bucket {idx + 1}: failed to load source ({e})")
+        except Exception:
+            # The exception text can carry upstream URLs, so it goes to the log
+            # only.
+            logger.exception("recipe bucket %d: failed to load source", idx + 1)
+            warnings.append(f"Bucket {idx + 1}: failed to load source")
             bucket_results.append([])
             bucket_counts.append(0)
             continue

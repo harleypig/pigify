@@ -10,9 +10,12 @@ from __future__ import annotations
 import shutil
 import tempfile
 import unittest
+from contextlib import asynccontextmanager
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from app.api import health as health_mod
 from app.config import settings
 from app.main import app
 from tests._helpers import reset_db_caches
@@ -48,6 +51,27 @@ class HealthEndpointTest(unittest.TestCase):
         self.assertIsNone(body["system"]["error"])
         self.assertIn("registered", body["users"])
         self.assertIn("open_engines", body["users"])
+
+    def test_db_health_failure_hides_exception_text(self) -> None:
+        leaked = "unable to open database file /data/secret/pigify.db"
+
+        @asynccontextmanager
+        async def _broken_scope():
+            raise RuntimeError(leaked)
+            yield
+
+        with (
+            TestClient(app) as client,
+            patch.object(health_mod, "system_session_scope", _broken_scope),
+        ):
+            resp = client.get("/api/health/db")
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn(leaked, resp.text)
+
+        body = resp.json()
+        self.assertFalse(body["system"]["ok"])
+        self.assertEqual(body["system"]["error"], "System database unavailable")
 
 
 if __name__ == "__main__":
