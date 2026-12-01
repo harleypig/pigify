@@ -1,8 +1,8 @@
 # Conventions
 
-Repository-specific conventions for pigify. These override the global
-rules in `~/.claude` where they conflict. See also `WORKFLOW.md` (how to
-run/build/test) and `TESTS.md` (test layout).
+Repository-specific conventions for pigify. These override the shared
+agent configuration's general rules where they conflict. See also
+`WORKFLOW.md` (how to run/build/test) and `TESTS.md` (test layout).
 
 ## What pigify is
 
@@ -132,7 +132,7 @@ relink ids and break the bulk loved-state check for marginal gain. Full
 rationale, alternatives, and the revisit trigger live in
 **[ADR-0002](../docs/adr/0002-no-market-param-on-track-reads.md)**.
 
-**Compliance — caching & attribution** (`rules/spotify.md › Compliance`).
+**Compliance — caching & attribution** (the Spotify rule › *Compliance*).
 The Developer Terms require attributing Spotify content and forbid caching it
 beyond immediate use. pigify's posture, verified 2026-06-17:
 
@@ -155,8 +155,8 @@ beyond immediate use. pigify's posture, verified 2026-06-17:
 ## Versioning & tagging
 
 **Tagging method: `subdir`** (per-component) — see the method catalog and the
-semver "what" (alpha-vs-stable bumping) in `rules/git.md` › *Versioning &
-tags*; cut tags with the **release-tag** skill. Backend and frontend are
+semver "what" (alpha-vs-stable bumping) in the versioning and tags
+conventions; cut tags with the **release-tag** skill. Backend and frontend are
 **independent semver streams**, tagged `backend/vX.Y.Z` and `frontend/vX.Y.Z`.
 Both are currently **alpha** (`v0.x`): breakage is expected and the `y.z`
 split is loose; the `0 → 1` jump on either stream is a deliberate, explicit
@@ -176,11 +176,11 @@ decision. A release is a tag, never an edit to a version file.
   why both values are injected at build time. See
   `backend/app/api/version.py` and `frontend/vite.config.ts`.
 - **Bumping = creating a tag** at the merge commit; the bump itself follows
-  `rules/git.md` semver (alpha now, so the `y.z` split is loose). Only a
-  change to a component's **shipped source** is tagged on that stream; a
-  change to both ships a tag on each. Changes that ship nothing (CI, docs,
-  compose) ride along untagged — the per-component hash enforces this (such a
-  commit touches neither tree).
+  the versioning and tags conventions' semver (alpha now, so the `y.z`
+  split is loose). Only a change to a component's **shipped source** is
+  tagged on that stream; a change to both ships a tag on each. Changes
+  that ship nothing (CI, docs, compose) ride along untagged — the
+  per-component hash enforces this (such a commit touches neither tree).
 - **Pushing the tag is what deploys:** the `release` job builds + pushes
   only the image whose stream matches the tag (`:<version>` + `:latest`);
   a merge without a tag rebuilds nothing. The `Build` job still validates
@@ -192,8 +192,8 @@ decision. A release is a tag, never an edit to a version file.
 ## Quality assurance
 
 Run QA via the **qa-check** skill or manually, fail-fast, before opening
-a PR. Concrete commands live in `WORKFLOW.md`. Status of every qa.md
-dimension:
+a PR. Concrete commands live in `WORKFLOW.md`. Status of every dimension
+the QA rule names:
 
 | # | Dimension | Status |
 |---|-----------|--------|
@@ -215,7 +215,7 @@ dimension:
 
 For the conventions tooling can't enforce (naming, paragraph spacing,
 section/function separators, comment wrap, Rule of Three, efficiency),
-audit against the global `code-style.md`.
+audit against the code-style rule.
 
 ### DAST allowlist reconciliation (repo qa-check step)
 

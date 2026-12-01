@@ -112,12 +112,12 @@ npm run build        # production build
 ## Merge-time finalization
 
 <!-- merge-finalization: enforce — this repo opts in to the global PreToolUse
-     hook (~/.claude/hooks/merge-finalization.py), which hard-blocks a
+     hook (the merge-finalization hook), which hard-blocks a
      `gh pr merge` while completed `[x]` items remain in TODO.md / ROADMAP.md
      (i.e. this prune step was skipped). -->
 
 Pruning completed `[x]` items from `TODO.md` and `docs/ROADMAP.md`, and
-when to do it, is the **ship-pr** skill's finalization step.
+when to do it, is the **push-pr** skill's finalization step.
 
 **Refresh the generated changelog.** The "What's new" changelog
 (`frontend/src/data/changelog.ts`) is generated from git history

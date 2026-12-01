@@ -1,6 +1,6 @@
 # Tests
 
-Test layout and policy for pigify. See the global `testing.md` for the
+Test layout and policy for pigify. See the testing rule for the
 cross-language conventions.
 
 ## Backend (pytest)
@@ -48,7 +48,7 @@ cross-language conventions.
 
 ## Where specifics live
 
-- Cross-language structure → global `testing.md`.
+- Cross-language structure → the testing rule.
 - Per-runner details → global `bats.md` / `vitest.md` (etc.).
-- QA pipeline that runs these → global `qa.md` + the QA table in
+- QA pipeline that runs these → the QA rule + the QA table in
   `CONVENTIONS.md`.
