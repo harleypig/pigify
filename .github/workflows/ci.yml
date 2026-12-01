@@ -70,10 +70,11 @@ jobs:
 
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
-          # The major the frontend image builds on (node:26-alpine in
-          # frontend/Dockerfile), so the tested runtime is the shipped one.
-          # Move the two together.
-          node-version: "26"
+          # Not yet the image's major (node:26-alpine): on Node 25 and later
+          # the frontend tests fail, because Node's own localStorage global
+          # (unusable without --localstorage-file) shadows jsdom's. Move to
+          # 26 once the test setup handles that.
+          node-version: "22"
           # Off explicitly: this job also runs on release tags, which the
           # publishing job waits on, and a dependency cache restored there is
           # a poisoning path. (package.json names no packageManager, so the
