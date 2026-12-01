@@ -94,6 +94,27 @@ Last.fm operations are skipped cleanly when unconfigured/unconnected.
 
 See `INTEGRATIONS.md`.
 
+## Upstream load limits
+
+The endpoints that fan out to Spotify and Last.fm are rate limited per
+signed-in user, in process memory (one backend worker per instance). A
+request over the limit gets `429 Too Many Requests` with a `Retry-After`
+header, and does no upstream work. Each limit counts requests per
+`RATE_LIMIT_WINDOW_SEC` (default 60), and `0` turns that limit off:
+
+| Setting | Default | Covers |
+|---------|---------|--------|
+| `RATE_LIMIT_RECIPE_RESOLVE` | 10 | recipe resolve, play, play-adhoc and materialize (one shared budget) |
+| `RATE_LIMIT_PLAYLIST_HYDRATE` | 30 | `POST /api/playlists/{id}/hydrate` |
+| `RATE_LIMIT_PLAYLIST_QUEUE` | 20 | `POST /api/playlists/{id}/queue` |
+| `RATE_LIMIT_PLAYLIST_TRACKS_ALL` | 30 | `GET /api/playlists/{id}/tracks?all=true` |
+
+A recipe source reads at most `RECIPE_MAX_PLAYLISTS` playlists (default
+200). An `all_playlists` source stops listing past the cap, and a source
+over it, or a `playlists:` list longer than it, is refused with a 422
+instead of paging the whole library. Outbound concurrency is capped
+separately by `PLAYLIST_FETCH_CONCURRENCY` and `LASTFM_HYDRATE_CONCURRENCY`.
+
 ## Persistence
 
 Async SQLAlchemy 2.0 with a two-tier SQLite model: one shared system DB

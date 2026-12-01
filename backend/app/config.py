@@ -112,6 +112,24 @@ class Settings(BaseSettings):
     # Tunable via env so we can dial up if Spotify/Last.fm tolerate more.
     LASTFM_HYDRATE_CONCURRENCY: int = 10
     PLAYLIST_FETCH_CONCURRENCY: int = 8
+    # Most playlists one recipe source may read: `all_playlists` stops paging
+    # past it and a `playlists:` list longer than it is refused, rather than
+    # walking the whole library.
+    RECIPE_MAX_PLAYLISTS: int = 200
+
+    # Per-user rate limits on the endpoints that fan out to Spotify/Last.fm:
+    # requests allowed per RATE_LIMIT_WINDOW_SEC, counted in process (one
+    # worker per instance). Over the limit gets a 429 with Retry-After. Set
+    # a limit to 0 to turn it off.
+    RATE_LIMIT_WINDOW_SEC: int = 60
+    # Recipe resolve, play, play-adhoc and materialize share one budget.
+    RATE_LIMIT_RECIPE_RESOLVE: int = 10
+    RATE_LIMIT_PLAYLIST_HYDRATE: int = 30
+    RATE_LIMIT_PLAYLIST_QUEUE: int = 20
+    # Only GET /api/playlists/{id}/tracks?all=true; the UI calls it on every
+    # playlist open.
+    RATE_LIMIT_PLAYLIST_TRACKS_ALL: int = 30
+
     # Per-user DB engines are cached forever today; cap so a long-running
     # process with many users doesn't accumulate engines (and FDs) without
     # bound. Least-recently-used engines are disposed when the cap is hit.

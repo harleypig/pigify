@@ -99,6 +99,19 @@ class StoredRecipe(Recipe):
 # ============================ Source loading ================================
 
 
+class RecipeSourceTooLargeError(ValueError):
+    """A source reaches more playlists than ``RECIPE_MAX_PLAYLISTS``.
+
+    The message is fixed text naming the cap, safe to show the user.
+    """
+
+    def __init__(self, cap: int) -> None:
+        super().__init__(
+            f"This recipe reads more than {cap} playlists, the most one source "
+            "may use. Pick specific playlists instead."
+        )
+
+
 async def _load_liked_tracks(spotify: SpotifyService, max_tracks: int) -> list[Track]:
     raw = await spotify.get_saved_tracks(max_tracks=max_tracks)
     out: list[Track] = []
@@ -120,12 +133,18 @@ async def _load_liked_tracks(spotify: SpotifyService, max_tracks: int) -> list[T
     return out
 
 
-async def _list_all_user_playlist_ids(spotify: SpotifyService) -> list[str]:
-    """Page through every playlist the user owns or follows, returning IDs."""
+async def _list_all_user_playlist_ids(
+    spotify: SpotifyService, max_ids: int
+) -> list[str]:
+    """Page through the playlists the user owns or follows, returning IDs.
+
+    Stops paging once more than ``max_ids`` are collected, so the result is
+    over ``max_ids`` exactly when the library is.
+    """
     ids: list[str] = []
     offset = 0
     page_size = 50
-    while True:
+    while len(ids) <= max_ids:
         page = await spotify.get_user_playlists(limit=page_size, offset=offset)
         if not page:
             break
@@ -165,10 +184,13 @@ async def _load_source_tracks(
         return tracks, {t.id: [pid] for t in tracks if t.id}
 
     if source.startswith("playlists:") or source == "all_playlists":
+        cap = settings.RECIPE_MAX_PLAYLISTS
         if source == "all_playlists":
-            pids = await _list_all_user_playlist_ids(spotify)
+            pids = await _list_all_user_playlist_ids(spotify, cap)
         else:
             pids = [p.strip() for p in source.split(":", 1)[1].split(",") if p.strip()]
+        if len(pids) > cap:
+            raise RecipeSourceTooLargeError(cap)
         if not pids:
             return [], {}
         # Fetch concurrently, but cap parallelism to avoid hammering Spotify.
@@ -579,6 +601,10 @@ async def resolve_recipe(
 
         try:
             tracks, bucket_origins = await _load_source_tracks(spotify, bucket.source)
+        except RecipeSourceTooLargeError:
+            # Not a per-bucket degradation: the caller turns it into a clear
+            # error rather than a warning on a partial result.
+            raise
         except Exception:
             # The exception text can carry upstream URLs, so it goes to the log
             # only.
