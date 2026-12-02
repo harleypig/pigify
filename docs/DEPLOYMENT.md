@@ -168,7 +168,9 @@ Set the runtime config via env / Docker secrets (see `.env.example` and
 
 - `SPOTIFY_REDIRECT_URI` / `FRONTEND_URL` must match your public origin.
 - `SPOTIFY_CLIENT_SECRET` + `SECRET_KEY` via files (Docker secrets).
-- `ENVIRONMENT=production` refuses the built-in dev `SECRET_KEY`.
+- Any `ENVIRONMENT` other than `development` refuses to boot with the
+  built-in dev `SECRET_KEY` or without `SPOTIFY_CLIENT_ID` and
+  `SPOTIFY_CLIENT_SECRET`. Deploy with `ENVIRONMENT=production`.
 
 ## Threat model & residual risks
 
@@ -210,8 +212,9 @@ you expose an instance beyond a network you trust.
   to boot with `DEV_AUTH_BYPASS=true` unless `ENVIRONMENT=development`, and
   `GET /api/auth/dev/refresh-token` returns 404 in any other environment.
   The backend's own default is `ENVIRONMENT=development`, so set
-  `ENVIRONMENT=production`, as `examples/docker-compose.yml` does. That is
-  also the value that refuses the built-in dev `SECRET_KEY`.
+  `ENVIRONMENT=production`, as `examples/docker-compose.yml` does. Any value
+  other than `development` also refuses to boot with the built-in dev
+  `SECRET_KEY` or without the Spotify client id and secret.
 
 ## Images
 
