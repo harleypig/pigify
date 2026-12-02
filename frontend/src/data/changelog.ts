@@ -14,13 +14,14 @@ export const CHANGELOG: ChangelogEntry[] = [
     "version": "Unreleased",
     "date": "",
     "highlights": [
-      "Mark QA rows 10-11 Missing, not Off.",
-      "Bring the branch and merge rules up to date.",
-      "Refresh stale TESTS.md and CONVENTIONS.md passages.",
-      "Realign the QA table with the QA dimensions.",
-      "State the house co-author trailer.",
-      "Name shared rules instead of config paths.",
-      "Trim six repeated general rules to pointers.",
+      "Point sessionStorage at jsdom's too.",
+      "Test the frontend on Node 26, the major the image ships.",
+      "Harden CI and gate the release image (#127).",
+      "Rate limit expensive endpoints; stop leaking exception text; align ENVIRONMENT checks.",
+      "Declare one unit of work → one PR (#136).",
+      "Make the suite pass on Node 26.",
+      "Keep demo-invite refresh tokens server-side and clear them (#128).",
+      "Trim agent docs to pointers and fix drift (#129, #127).",
       "Stop leaking exception text in 5xx error bodies.",
       "Document threat model and residual risks.",
       "Run trivy as the runner user so its DB cache saves.",
@@ -38,8 +39,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Re-open flaky CI hang (recurred despite PR #77).",
       "Owner-surface theme + ephemeral login toggle.",
       "Dispose async engines in teardown to end flaky CI hang.",
-      "Single-job release resolving the target from the tag.",
-      "…and 183 earlier changes."
+      "…and 184 earlier changes."
     ]
   },
   {
