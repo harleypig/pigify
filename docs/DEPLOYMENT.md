@@ -204,10 +204,13 @@ you expose an instance beyond a network you trust.
   redeem window ends, and when a redeemed invite's session ends. Until
   then it is exposed to anyone who reads the data volume, which is why a
   real invite must still use a throwaway account.
-- **No application-level rate limiting.** The backend limits no inbound
-  requests (its only throttling is backing off when Spotify returns 429),
-  and the shipped nginx configs set no limits either. If you expose the
-  instance, rate-limit at your reverse proxy.
+- **Rate limiting guards upstream quota, not the instance.** The endpoints
+  that fan out to Spotify and Last.fm are limited per signed-in user, in
+  process memory (see *Upstream load limits* in `docs/ARCHITECTURE.md`).
+  Nothing else is limited: requests with no session, every other route,
+  and any total across more than one worker or instance, each of which
+  keeps its own count. The shipped nginx configs set no limits either. If
+  you expose the instance, rate-limit at your reverse proxy.
 - **Development-only paths are gated on `ENVIRONMENT`.** The backend refuses
   to boot with `DEV_AUTH_BYPASS=true` unless `ENVIRONMENT=development`, and
   `GET /api/auth/dev/refresh-token` returns 404 in any other environment.
