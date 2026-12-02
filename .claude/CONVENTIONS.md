@@ -1,8 +1,8 @@
 # Conventions
 
-Repository-specific conventions for pigify. These override the global
-rules in `~/.claude` where they conflict. See also `WORKFLOW.md` (how to
-run/build/test) and `TESTS.md` (test layout).
+Repository-specific conventions for pigify. These override the shared
+agent configuration's general rules where they conflict. See also
+`WORKFLOW.md` (how to run/build/test) and `TESTS.md` (test layout).
 
 ## What pigify is
 
@@ -42,11 +42,9 @@ examples/       user-facing copy-paste: image-based docker-compose.yml
   The package is `app`; imports are `app.X` (not `backend.app.X`). Run
   from `backend/`.
 - **Lint + format: ruff** (`ruff check` + `ruff format`) — the repo's
-  single Python lint/format tool. Do **not** add black/isort/flake8
-  alongside it. Config in `backend/pyproject.toml` (`[tool.ruff]`).
-- **Type checking: pyright** (`pyright app`). One file
-  (`app/services/spotify.py`) carries a scoped `# pyright:` pragma for a
-  tracked deferred fix — see `TODO.md`.
+  single Python lint/format tool, chosen as the Python rule's ruff option.
+  Config in `backend/pyproject.toml` (`[tool.ruff]`).
+- **Type checking: pyright** (`pyright app`).
 - **Tests: pytest** (`backend/tests/`, mostly `unittest`-style, run under
   pytest). `asyncio_mode = "auto"`.
 - **Async SQLAlchemy 2.0** with a **two-tier SQLite** model: one shared
@@ -67,9 +65,8 @@ examples/       user-facing copy-paste: image-based docker-compose.yml
 - **Graceful Last.fm degradation:** with no `LASTFM_API_KEY`, Last.fm
   features are hidden; with a key but no per-user session, only public
   reads are exposed. Do not hard-fail when Last.fm is unconfigured.
-- **Error posture:** the service is an executable boundary — raise
-  `HTTPException` at the API edge; keep library/service code raising plain
-  exceptions.
+- **Error posture:** the code-style rule's error-handling posture; here,
+  `HTTPException` is raised at the API edge only.
 - **Auth seam:** all session access goes through `app/auth/session.py` — one
   `SessionGrant`, one expiry check, and `require_token` / `require_spotify_id`
   dependencies (no scattered `request.session.get(...)`). A development-only,
@@ -110,9 +107,7 @@ certs with `scripts/setup-ssl.sh`.
 ## Spotify Web API limitations
 
 Features the Spotify **Web API does not support** — verified, recorded here so
-they aren't re-attempted. (The generic "feature unsupported by an external
-API" process lives in the global `CLAUDE.md`; the global `rules/spotify.md` is
-the API policy.)
+they aren't re-attempted. The Spotify rule is the API policy.
 
 - **No playback-queue reorder.** The API exposes only `GET /me/player/queue`
   (read) and `POST /me/player/queue` (add one item); the live queue cannot be
@@ -123,12 +118,11 @@ the API policy.)
   /playlists/{id}/items`). A custom playlist-list order must be **pigify-local**
   (stored here, applied to the selector).
 
-When a request hits one of these, follow the global process: re-verify it's
-still unsupported against current docs (Context7 / `rules/spotify.md`), tell
-the user with the nearest alternative, and record it (an `ICEBOX:` note at the
-relevant code + here). These are Spotify-API facts (true for any Spotify app),
-kept local for now — promotable to the global `rules/spotify.md` if a second
-Spotify repo appears.
+When a request hits one of these, follow the shared agent instructions'
+steps for an unsupported external API (*Handling Feature Requests*); this
+list is pigify's record of the limitation. These are Spotify-API facts (true
+for any Spotify app), kept local for now — promotable to the Spotify rule if
+a second Spotify repo appears.
 
 **Decision — no `market` on track-data reads.** Track-data reads (playlist
 tracks, single track) deliberately omit `market` / `from_token`: it would
@@ -136,7 +130,7 @@ relink ids and break the bulk loved-state check for marginal gain. Full
 rationale, alternatives, and the revisit trigger live in
 **[ADR-0002](../docs/adr/0002-no-market-param-on-track-reads.md)**.
 
-**Compliance — caching & attribution** (`rules/spotify.md › Compliance`).
+**Compliance — caching & attribution** (the Spotify rule › *Compliance*).
 The Developer Terms require attributing Spotify content and forbid caching it
 beyond immediate use. pigify's posture, verified 2026-06-17:
 
@@ -159,8 +153,8 @@ beyond immediate use. pigify's posture, verified 2026-06-17:
 ## Versioning & tagging
 
 **Tagging method: `subdir`** (per-component) — see the method catalog and the
-semver "what" (alpha-vs-stable bumping) in `rules/git.md` › *Versioning &
-tags*; cut tags with the **release-tag** skill. Backend and frontend are
+semver "what" (alpha-vs-stable bumping) in the versioning and tags
+conventions; cut tags with the **release-tag** skill. Backend and frontend are
 **independent semver streams**, tagged `backend/vX.Y.Z` and `frontend/vX.Y.Z`.
 Both are currently **alpha** (`v0.x`): breakage is expected and the `y.z`
 split is loose; the `0 → 1` jump on either stream is a deliberate, explicit
@@ -180,11 +174,11 @@ decision. A release is a tag, never an edit to a version file.
   why both values are injected at build time. See
   `backend/app/api/version.py` and `frontend/vite.config.ts`.
 - **Bumping = creating a tag** at the merge commit; the bump itself follows
-  `rules/git.md` semver (alpha now, so the `y.z` split is loose). Only a
-  change to a component's **shipped source** is tagged on that stream; a
-  change to both ships a tag on each. Changes that ship nothing (CI, docs,
-  compose) ride along untagged — the per-component hash enforces this (such a
-  commit touches neither tree).
+  the versioning and tags conventions' semver (alpha now, so the `y.z`
+  split is loose). Only a change to a component's **shipped source** is
+  tagged on that stream; a change to both ships a tag on each. Changes
+  that ship nothing (CI, docs, compose) ride along untagged — the
+  per-component hash enforces this (such a commit touches neither tree).
 - **Pushing the tag is what deploys:** the `release` job builds + pushes
   only the image whose stream matches the tag (`:<version>` + `:latest`);
   a merge without a tag rebuilds nothing. The `Build` job still validates
@@ -196,8 +190,8 @@ decision. A release is a tag, never an edit to a version file.
 ## Quality assurance
 
 Run QA via the **qa-check** skill or manually, fail-fast, before opening
-a PR. Concrete commands live in `WORKFLOW.md`. Status of every qa.md
-dimension:
+a PR. Concrete commands live in `WORKFLOW.md`. Status of every dimension
+the QA rule names:
 
 | # | Dimension | Status |
 |---|-----------|--------|
@@ -206,20 +200,21 @@ dimension:
 | 3 | Type-check | **Active** — `pyright app` (0 errors, no suppressions), `tsc --noEmit`. |
 | 4 | Code smell / complexity | **Active** — covered by ruff (B/C4/SIM/RUF) + biome recommended. |
 | 5 | Security (SAST/SCA/DAST/secrets) | **Active** — semgrep + osv-scanner + trivy + ZAP baseline in CI; dependabot; gitleaks + detect-private-key in pre-commit. See `.github/`. |
-| 6 | Tests | **Active** — backend pytest (365), frontend Vitest (229: jsdom+RTL across all components plus co-located `*.helpers.ts` pure-helper modules). e2e via Playwright still planned (TODO.md). |
+| 6 | Tests | **Active** — backend pytest, frontend Vitest (jsdom+RTL across all components plus co-located `*.helpers.ts` pure-helper modules). Count them with `poetry run pytest --collect-only -o addopts= -q` and `npx vitest list` (one line per test). e2e via Playwright still planned (TODO.md). |
 | 7 | UI/UX & accessibility | **Off (manual)** — no automated a11y yet; biome a11y rules cover some. Manual pass during review. |
 | 8 | End-to-end | **Planned** — no Playwright suite yet; exercise critical flows manually. |
 | 9 | Compatibility | **Active** (backend) — Python 3.12/3.14 CI matrix. Single web target otherwise; desktop/mobile are future (see top). |
-| 10 | Performance & load | **Off** — not measured yet; revisit if latency/throughput matters. |
-| 11 | Reliability & observability | **Off** — `/health` + `/api/health/db` liveness only; no metrics/alerting yet. |
+| 10 | Performance & load | **Missing** — nothing measures latency, throughput or load, and no decision has been taken on whether to. |
+| 11 | Reliability & observability | **Missing** — `/health` + `/api/health/db` liveness only; no metrics or alerting, and no decision has been taken on them. |
 | 12 | Build | **Active** — `docker compose build`; `npm run build`; trivy image scan in CI. |
 | 13 | Documentation | **Active** — README + `docs/` + this file; markdownlint (`.markdownlint.json`) wired into pre-commit. Generated "What's new" changelog regenerated as a pre-PR prep step (`npm run generate:changelog`, then commit — never in CI); see `WORKFLOW.md`. |
-| 14 | Code review | **Informal** — solo repo; PRs self-reviewed (or via the pr-review tooling). |
+| 14 | Code review | **Off** — solo repo, so no human peer review is required; PRs are self-reviewed (or via the pr-review tooling). |
 | 15 | CI | **Active** — `.github/workflows/ci.yml` runs the above and gates merges. |
+| 16 | Safety | **N/A** — moves no money and controls no device; it changes only the signed-in user's own Spotify library and playlists, at that user's request. |
 
 For the conventions tooling can't enforce (naming, paragraph spacing,
 section/function separators, comment wrap, Rule of Three, efficiency),
-audit against the global `code-style.md`.
+audit against the code-style rule.
 
 ### DAST allowlist reconciliation (repo qa-check step)
 

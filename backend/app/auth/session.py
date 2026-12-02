@@ -12,6 +12,10 @@ Two axes distinguish grants:
 * **expires_at** — an absolute epoch deadline (used by time-boxed demo
   invites). Spotify OAuth and the dev bypass leave it unset (no deadline).
 
+A real demo-invite session stores no refresh token: the cookie is signed,
+not encrypted, and the token is the demo account's. It stores the invite id
+instead, and :func:`require_fresh_token` mints from the invite row.
+
 Expiry is enforced in one place (:func:`read_grant`), so any protected route
 that goes through these dependencies honours it automatically.
 """
@@ -40,6 +44,7 @@ _K_PIGIFY_ID = "pigify_user_id"
 _K_GRANT_TYPE = "grant_type"
 _K_PLACEHOLDER = "grant_placeholder"
 _K_EXPIRES_AT = "grant_expires_at"
+_K_INVITE_ID = "grant_invite_id"
 
 GRANT_SPOTIFY_OAUTH = "spotify_oauth"
 GRANT_DEV_BYPASS = "dev_bypass"
@@ -71,12 +76,14 @@ def establish_session(
     grant_type: str = GRANT_SPOTIFY_OAUTH,
     token_expires_in: int | None = None,
     expires_at: float | None = None,
+    invite_id: int | None = None,
 ) -> None:
     """Publish a session for ``spotify_id``.
 
     A placeholder grant carries no real Spotify token. ``expires_at`` is an
     absolute epoch deadline; leave it ``None`` for sessions that only age out
-    with the cookie.
+    with the cookie. ``invite_id`` names the demo invite whose stored refresh
+    token renews this session's access token, in place of ``refresh_token``.
     """
     s = request.session
     s[_K_ACCESS_TOKEN] = access_token
@@ -91,6 +98,7 @@ def establish_session(
     s[_K_GRANT_TYPE] = grant_type
     s[_K_PLACEHOLDER] = placeholder
     s[_K_EXPIRES_AT] = expires_at
+    s[_K_INVITE_ID] = invite_id
 
 
 def clear_session(request: Request) -> None:
@@ -173,19 +181,29 @@ async def require_fresh_token(request: Request) -> str:
         return token
 
     refresh_token = s.get(_K_REFRESH_TOKEN)
-    if not refresh_token:
-        return token
+    invite_id = s.get(_K_INVITE_ID)
 
-    # Lazy import: the services layer may import auth helpers, so importing it
-    # at module load could form a cycle.
+    # Lazy imports: the services layer may import auth helpers, and the
+    # invites module imports this one, so importing either at module load
+    # could form a cycle.
+    from app.auth.invites import refresh_invite_access_token
     from app.services.spotify import SpotifyService
 
     try:
-        token_data = await SpotifyService.refresh_access_token(refresh_token)
+        if refresh_token:
+            token_data = await SpotifyService.refresh_access_token(refresh_token)
+        elif invite_id is not None:
+            token_data = await refresh_invite_access_token(invite_id)
+        else:
+            return token
     except Exception:
         logger.warning(
             "Spotify token refresh failed; using the existing token", exc_info=True
         )
+        return token
+
+    # None: the demo invite is revoked or its window is over.
+    if token_data is None:
         return token
 
     new_access = token_data.get("access_token")
@@ -195,6 +213,7 @@ async def require_fresh_token(request: Request) -> str:
     s[_K_ACCESS_TOKEN] = new_access
     # Spotify usually omits a refresh token on refresh (it isn't rotated for
     # the Authorization Code flow); keep the new one only if one is returned.
+    # A demo invite's never comes back here: it is stored on the invite.
     if token_data.get("refresh_token"):
         s[_K_REFRESH_TOKEN] = token_data["refresh_token"]
     s[_K_TOKEN_EXPIRES_AT] = time.time() + token_data.get("expires_in", 3600)
