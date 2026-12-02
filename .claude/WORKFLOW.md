@@ -164,3 +164,11 @@ the default branch directly. This repository opts in to the autonomous
 resolve-task setting, so a trivial or small item proceeds without the ask
 once that skill's guardrails hold, and to the auto-merge sentinel, so a
 pull request merges once its CI is green.
+
+A pull request here carries one unit of work, which may be a group of
+related issues: one unit of work → one PR. An issue sweep therefore builds
+the groups it forms without asking on each run. What does not change:
+
+- Each member of a group still has to pass every check on its own.
+- Anything irreversible still stops and asks.
+- A change that stands alone is still its own pull request.
