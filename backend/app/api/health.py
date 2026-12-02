@@ -27,7 +27,9 @@ async def db_health():
             await session.execute(select(1))
             out["system"]["ok"] = True
             out["users"]["registered"] = await users_repo.count(session)
-    except Exception as e:
+    except Exception:
+        # The exception text can carry the DB path or URL, so it goes to the
+        # log only.
         log.exception("system DB health check failed")
-        out["system"]["error"] = str(e)
+        out["system"]["error"] = "System database unavailable"
     return out

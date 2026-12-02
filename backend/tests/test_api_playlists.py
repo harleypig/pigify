@@ -280,6 +280,30 @@ class PlaylistsApiTest(unittest.TestCase):
         self.assertTrue(body["truncated"])
         self.assertEqual(add.await_count, playlists_mod.QUEUE_CAP)
 
+    # ----- hydrate --------------------------------------------------------
+
+    def test_hydrate_audio_features_error_hides_exception_text(self) -> None:
+        leaked = "https://api.spotify.com/v1/audio-features?ids=t1"
+        cls, _ = _make_spotify(
+            get_audio_features=AsyncMock(side_effect=RuntimeError(leaked))
+        )
+
+        with (
+            patch.object(
+                playlists_mod, "_require_token", AsyncMock(return_value="tok")
+            ),
+            patch.object(playlists_mod, "SpotifyService", cls),
+            TestClient(_build_db_app()) as client,
+        ):
+            resp = client.post(
+                "/api/playlists/p1/hydrate",
+                json={"track_ids": ["t1"], "sources": ["audio_features"]},
+            )
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn(leaked, resp.text)
+        self.assertIn("audio_features: Spotify request failed", resp.json()["warnings"])
+
     # ----- sort fields / presets -----------------------------------------
 
     def test_list_sort_fields(self) -> None:

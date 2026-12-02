@@ -22,6 +22,7 @@ Design notes:
 from __future__ import annotations
 
 import asyncio
+import logging
 import random
 import time
 from collections.abc import Iterable
@@ -36,6 +37,8 @@ from app.models.playlist import Track
 from app.services import lastfm
 from app.services.sort_fields import SORT_FIELD_KEYS, get_sort_field
 from app.services.spotify import SpotifyService
+
+logger = logging.getLogger(__name__)
 
 # Process-wide TTL cache for `playlist_id -> display_name`. Playlist names
 # change rarely; caching them between resolves removes a per-recipe burst of
@@ -96,6 +99,29 @@ class StoredRecipe(Recipe):
 # ============================ Source loading ================================
 
 
+class RecipeSourceTooLargeError(ValueError):
+    """A source reaches more playlists than ``RECIPE_MAX_PLAYLISTS``.
+
+    The message is fixed text naming the cap, safe to show the user. An
+    explicit ``playlists:`` list and ``all_playlists`` get different advice,
+    since only the second is fixed by picking specific playlists.
+    """
+
+    def __init__(self, cap: int, *, explicit: bool) -> None:
+        if explicit:
+            message = (
+                f"This recipe lists more than {cap} playlists, the most one "
+                "source may use. Remove some playlists from it."
+            )
+        else:
+            message = (
+                f"Your library has more than {cap} playlists, the most one "
+                "source may use, so all_playlists cannot run. Pick specific "
+                "playlists instead."
+            )
+        super().__init__(message)
+
+
 async def _load_liked_tracks(spotify: SpotifyService, max_tracks: int) -> list[Track]:
     raw = await spotify.get_saved_tracks(max_tracks=max_tracks)
     out: list[Track] = []
@@ -117,12 +143,18 @@ async def _load_liked_tracks(spotify: SpotifyService, max_tracks: int) -> list[T
     return out
 
 
-async def _list_all_user_playlist_ids(spotify: SpotifyService) -> list[str]:
-    """Page through every playlist the user owns or follows, returning IDs."""
+async def _list_all_user_playlist_ids(
+    spotify: SpotifyService, max_ids: int | None
+) -> list[str]:
+    """Page through the playlists the user owns or follows, returning IDs.
+
+    Stops paging once more than ``max_ids`` are collected, so the result is
+    over ``max_ids`` exactly when the library is. ``None`` pages them all.
+    """
     ids: list[str] = []
     offset = 0
     page_size = 50
-    while True:
+    while max_ids is None or len(ids) <= max_ids:
         page = await spotify.get_user_playlists(limit=page_size, offset=offset)
         if not page:
             break
@@ -162,10 +194,18 @@ async def _load_source_tracks(
         return tracks, {t.id: [pid] for t in tracks if t.id}
 
     if source.startswith("playlists:") or source == "all_playlists":
-        if source == "all_playlists":
-            pids = await _list_all_user_playlist_ids(spotify)
+        # 0 means no cap.
+        cap = settings.RECIPE_MAX_PLAYLISTS or None
+        explicit = source != "all_playlists"
+        if explicit:
+            listed = (p.strip() for p in source.split(":", 1)[1].split(","))
+            # De-duplicate (order kept) so a repeated id neither counts twice
+            # against the cap nor is fetched twice.
+            pids = list(dict.fromkeys(p for p in listed if p))
         else:
-            pids = [p.strip() for p in source.split(":", 1)[1].split(",") if p.strip()]
+            pids = await _list_all_user_playlist_ids(spotify, cap)
+        if cap is not None and len(pids) > cap:
+            raise RecipeSourceTooLargeError(cap, explicit=explicit)
         if not pids:
             return [], {}
         # Fetch concurrently, but cap parallelism to avoid hammering Spotify.
@@ -576,8 +616,15 @@ async def resolve_recipe(
 
         try:
             tracks, bucket_origins = await _load_source_tracks(spotify, bucket.source)
-        except Exception as e:
-            warnings.append(f"Bucket {idx + 1}: failed to load source ({e})")
+        except RecipeSourceTooLargeError:
+            # Not a per-bucket degradation: the caller turns it into a clear
+            # error rather than a warning on a partial result.
+            raise
+        except Exception:
+            # The exception text can carry upstream URLs, so it goes to the log
+            # only.
+            logger.exception("recipe bucket %d: failed to load source", idx + 1)
+            warnings.append(f"Bucket {idx + 1}: failed to load source")
             bucket_results.append([])
             bucket_counts.append(0)
             continue

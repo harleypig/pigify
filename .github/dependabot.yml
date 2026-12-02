@@ -1,7 +1,10 @@
-# Dependabot config. See the global rules/dependabot.md.
+# Dependabot config.
 # Weekly, minor/patch grouped per ecosystem (majors come as individual PRs
 # for individual review). Covers every shipped manifest, including the
 # Dockerfile base images (docker) and workflow action pins (github-actions).
+# Each entry states a 7-day cooldown rather than inheriting the 3-day
+# default, so a release has a week to be yanked or fixed before it is
+# proposed. Security updates do not wait on it.
 ---
 version: 2
 updates:
@@ -10,6 +13,8 @@ updates:
     directory: "/backend"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       backend:
         update-types: ["minor", "patch"]
@@ -22,6 +27,8 @@ updates:
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       frontend:
         update-types: ["minor", "patch"]
@@ -34,6 +41,8 @@ updates:
     directory: "/backend"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -41,6 +50,8 @@ updates:
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -50,6 +61,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       actions:
         update-types: ["minor", "patch"]
