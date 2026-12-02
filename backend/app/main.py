@@ -20,6 +20,8 @@ from app.api import (
     version,
 )
 from app.api.errors import register_error_handlers
+from app.auth.invite_cleanup import start_periodic_cleanup as start_invite_cleanup
+from app.auth.invite_cleanup import stop_periodic_cleanup as stop_invite_cleanup
 from app.config import settings
 from app.db.bootstrap import bootstrap as db_bootstrap
 from app.db.engines import dispose_all as db_dispose_all
@@ -36,9 +38,11 @@ async def lifespan(app: FastAPI):
     await db_bootstrap()
     start_cache_cleanup()
     start_scrobble_retry()
+    start_invite_cleanup()
     yield
     await stop_cache_cleanup()
     await stop_scrobble_retry()
+    await stop_invite_cleanup()
     await close_spotify_client()
     await db_dispose_all()
 

@@ -10,6 +10,13 @@ per-user DB, `establish_session` with `grant_type=demo_invite` and an
 `expires_at`, and — for *real* invites — `SpotifyService.refresh_access_token`
 to mint a live token from the demo account's refresh token. *Placeholder*
 invites get a synthetic UI-only identity.
+
+The demo account's refresh token never leaves the system DB: the session
+cookie is signed, not encrypted, so a real demo session carries only the
+invite id, and later access tokens are minted from the invite row
+(:func:`refresh_invite_access_token`). Once an invite is finished — revoked,
+past its redeem window, or past the session it started — its token is
+cleared (:func:`clear_finished_invite_tokens`).
 """
 
 from __future__ import annotations
@@ -99,6 +106,8 @@ async def redeem_invite(request: Request, code: str) -> None:
         if invite.redeem_by is not None and datetime.now(UTC) > _as_utc(
             invite.redeem_by
         ):
+            invite.refresh_token = None
+            await session.commit()
             raise InviteError("This demo link has expired.")
         invite_id = invite.id
         kind = invite.kind
@@ -114,6 +123,7 @@ async def redeem_invite(request: Request, code: str) -> None:
             raise InviteError("This demo link is misconfigured.")
         token_data = await SpotifyService.refresh_access_token(refresh_token)
         access_token = token_data["access_token"]
+        rotated_token = token_data.get("refresh_token")
         user = await SpotifyService(access_token).get_current_user()
         internal_id = await provision_user(
             spotify_id=user.id,
@@ -124,12 +134,14 @@ async def redeem_invite(request: Request, code: str) -> None:
             request,
             spotify_id=user.id,
             access_token=access_token,
-            refresh_token=refresh_token,
             pigify_user_id=internal_id,
             grant_type=GRANT_DEMO_INVITE,
+            token_expires_in=token_data.get("expires_in"),
             expires_at=expires_at,
+            invite_id=invite_id,
         )
     else:
+        rotated_token = None
         spotify_id = f"demo-{invite_id}"
         internal_id = await provision_user(
             spotify_id=spotify_id,
@@ -144,10 +156,52 @@ async def redeem_invite(request: Request, code: str) -> None:
             expires_at=expires_at,
         )
 
-    # 3. Burn the invite (single-use).
+    # 3. Burn the invite (single-use), keeping a rotated refresh token
+    #    server-side rather than losing it.
     async with system_session_scope() as session:
         await invites_repo.mark_activated(session, invite_id)
+        if rotated_token:
+            await invites_repo.replace_refresh_token(
+                session, invite_id, rotated_token, datetime.now(UTC)
+            )
         await session.commit()
+
+
+async def refresh_invite_access_token(invite_id: int) -> dict | None:
+    """Mint a Spotify access token for a demo session from the invite row.
+
+    Returns Spotify's token response without any ``refresh_token`` in it (a
+    rotated one is stored on the invite instead), or ``None`` once the
+    invite is finished or holds no token — clearing a finished invite's
+    token on the way. Raises whatever the Spotify refresh raises.
+    """
+    async with system_session_scope() as session:
+        invite = await invites_repo.get(session, invite_id)
+        if invite is None or invite.refresh_token is None:
+            return None
+        if invites_repo.is_finished(invite, datetime.now(UTC)):
+            invite.refresh_token = None
+            await session.commit()
+            return None
+        refresh_token = invite.refresh_token
+
+    token_data = dict(await SpotifyService.refresh_access_token(refresh_token))
+    rotated_token = token_data.pop("refresh_token", None)
+    if rotated_token:
+        async with system_session_scope() as session:
+            await invites_repo.replace_refresh_token(
+                session, invite_id, rotated_token, datetime.now(UTC)
+            )
+            await session.commit()
+    return token_data
+
+
+async def clear_finished_invite_tokens() -> int:
+    """Clear the refresh token of every finished invite. Returns the count."""
+    async with system_session_scope() as session:
+        cleared = await invites_repo.clear_finished_tokens(session, datetime.now(UTC))
+        await session.commit()
+        return cleared
 
 
 async def list_invites() -> list[Invite]:

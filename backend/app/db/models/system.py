@@ -57,6 +57,10 @@ class Invite(SystemBase, TimestampMixin):
     so it can't start another session. `kind` selects a real Spotify-backed
     session (using `refresh_token`, the demo account's) or a UI-only
     placeholder. `revoked_at` lets the owner kill an unused invite.
+
+    `refresh_token` stays server-side (sessions carry the invite id) and is
+    nulled once the invite is finished: revoked, past `redeem_by` unused, or
+    past `activated_at + ttl_seconds`.
     """
 
     __tablename__ = "invites"

@@ -1,6 +1,6 @@
 # Tests
 
-Test layout and policy for pigify. See the global `testing.md` for the
+Test layout and policy for pigify. See the testing rule for the
 cross-language conventions.
 
 ## Backend (pytest)
@@ -16,9 +16,9 @@ cross-language conventions.
   poetry run pytest tests/test_reorder.py     # single file
   ```
 
-- Coverage today: reorder/coalesce logic, recipes persistence, saved
-  sorts persistence, scrobble queue + retry, cache cleanup. Cover both
-  success and failure paths; add a regression test with each bug fix.
+- Suites cover the API routes, auth, services, repositories, migrations
+  and the DB CLI, one `test_<area>.py` per area. The test bar is the
+  testing rule's.
 - Each test isolates its own SQLite DB(s) under a temp `DATA_DIR`; do not
   rely on the dev `pigify.db`.
 
@@ -32,12 +32,19 @@ cross-language conventions.
   npm run test:watch
   ```
 
-- Environment is `node` (default) — the tested logic is pure
-  (`sortEngine.ts`, helpers). Switch a suite to `jsdom` only if it touches
-  DOM/browser APIs.
-- Current coverage is a starter set for `sortEngine.ts`. Growing this
-  (sort engine edge cases, the API client, other pure helpers) is tracked
-  in `TODO.md`.
+- Environment is `node` by default, for the pure-logic `*.test.ts` files.
+  Component tests are `*.test.tsx` and opt into `jsdom` with a
+  `// @vitest-environment jsdom` docblock (`frontend/vitest.config.ts`).
+- Suites cover the components (React Testing Library), the co-located
+  `*.helpers.ts` modules, `src/lib/`, and `src/services/` (the sort engine
+  and the API client).
+
+## Coverage policy
+
+No threshold: per the testing rule, coverage is read, never gated. The
+backend measures it on request with `poetry run pytest --cov` (pytest-cov,
+configured under `[tool.coverage.run]` in `backend/pyproject.toml`). The
+frontend has no coverage provider installed, and CI measures neither.
 
 ## UI/UX, accessibility, end-to-end
 
@@ -48,7 +55,7 @@ cross-language conventions.
 
 ## Where specifics live
 
-- Cross-language structure → global `testing.md`.
-- Per-runner details → global `bats.md` / `vitest.md` (etc.).
-- QA pipeline that runs these → global `qa.md` + the QA table in
+- Cross-language structure → the testing rule.
+- Per-runner details → the Python rule (pytest) and the Vitest rule.
+- QA pipeline that runs these → the QA rule + the QA table in
   `CONVENTIONS.md`.
