@@ -14,10 +14,16 @@ export const CHANGELOG: ChangelogEntry[] = [
     "version": "Unreleased",
     "date": "",
     "highlights": [
+      "Mark QA rows 10-11 Missing, not Off.",
+      "Bring the branch and merge rules up to date.",
+      "Refresh stale TESTS.md and CONVENTIONS.md passages.",
+      "Realign the QA table with the QA dimensions.",
+      "State the house co-author trailer.",
+      "Name shared rules instead of config paths.",
+      "Trim six repeated general rules to pointers.",
+      "Stop leaking exception text in 5xx error bodies.",
       "Document threat model and residual risks.",
       "Run trivy as the runner user so its DB cache saves.",
-      "Stop returning exception text in 5xx error bodies.",
-      "Keep app loggers enabled when migrations configure logging.",
       "Clear OSV advisories; use system node for pre-commit.",
       "Track adding a .claude/CLAUDE.md import stub.",
       "Bump pyasn1, pydantic-settings, undici for OSV advisories.",
@@ -33,13 +39,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Owner-surface theme + ephemeral login toggle.",
       "Dispose async engines in teardown to end flaky CI hang.",
       "Single-job release resolving the target from the tag.",
-      "Capture flaky CI pre-commit (3.12) hang.",
-      "Configurable brand-logo knobs + fill the header lockup.",
-      "Dogfood the Docker stack at the end of each change.",
-      "Security hardening: tighten CSP + uniform file-or-env config sourcing.",
-      "Declare the subdir tagging method.",
-      "Move the Spotify-audit watch list to docs.",
-      "…and 177 earlier changes."
+      "…and 183 earlier changes."
     ]
   },
   {
