@@ -153,6 +153,28 @@ class TestProductionSecretKeyGuard(unittest.TestCase):
         self.assertEqual(s.ENVIRONMENT, "development")
         self.assertEqual(s.SECRET_KEY, _INSECURE_SECRET_KEY)
 
+    def test_any_nondev_env_with_default_key_raises(self):
+        # Regression: the check fired only for exactly "production", so
+        # ENVIRONMENT=staging booted with the built-in key while the cookie
+        # and dev-endpoint checks already treated it as a deployment.
+        with self.assertRaisesRegex(ValueError, "SECRET_KEY"):
+            Settings(
+                _env_file=None,
+                ENVIRONMENT="staging",
+                SPOTIFY_CLIENT_ID="id",
+                SPOTIFY_CLIENT_SECRET="secret",
+            )
+
+    def test_any_nondev_env_with_real_key_passes(self):
+        s = Settings(
+            _env_file=None,
+            ENVIRONMENT="staging",
+            SECRET_KEY="a-real-strong-key",
+            SPOTIFY_CLIENT_ID="id",
+            SPOTIFY_CLIENT_SECRET="secret",
+        )
+        self.assertEqual(s.ENVIRONMENT, "staging")
+
 
 class TestProductionSpotifyCredentialsGuard(unittest.TestCase):
     def test_production_without_spotify_creds_raises(self):
@@ -173,6 +195,14 @@ class TestProductionSpotifyCredentialsGuard(unittest.TestCase):
             SPOTIFY_CLIENT_SECRET="secret",
         )
         self.assertEqual(s.SPOTIFY_CLIENT_ID, "id")
+
+    def test_any_nondev_env_without_spotify_creds_raises(self):
+        with self.assertRaisesRegex(ValueError, "SPOTIFY_CLIENT_ID"):
+            Settings(
+                _env_file=None,
+                ENVIRONMENT="staging",
+                SECRET_KEY="a-real-strong-key",
+            )
 
     def test_development_without_spotify_creds_passes(self):
         # Development must boot without Spotify creds (dev-bypass / UI work).
@@ -199,10 +229,15 @@ class TestDevAuthBypassGuard(unittest.TestCase):
 
     def test_bypass_enabled_in_any_nondev_env_raises(self):
         # Anything that isn't development must fail closed (e.g. staging).
-        with self.assertRaises(ValueError):
+        # The key and credentials are set so the bypass guard is the one
+        # that fires.
+        with self.assertRaisesRegex(ValueError, "DEV_AUTH_BYPASS"):
             Settings(
                 _env_file=None,
                 ENVIRONMENT="staging",
+                SECRET_KEY="a-real-strong-key",
+                SPOTIFY_CLIENT_ID="id",
+                SPOTIFY_CLIENT_SECRET="secret",
                 DEV_AUTH_BYPASS=True,
             )
 
@@ -299,6 +334,30 @@ class TestHostUrlDerivation(unittest.TestCase):
         )
         self.assertEqual(s.FRONTEND_URL, "https://pigify.example.com")
         self.assertEqual(s.SPOTIFY_REDIRECT_URI, "https://pigify.example.com/cb")
+
+
+class TestLimitSettings(unittest.TestCase):
+    _NAMES = (
+        "RECIPE_MAX_PLAYLISTS",
+        "RATE_LIMIT_RECIPE_RESOLVE",
+        "RATE_LIMIT_PLAYLIST_HYDRATE",
+        "RATE_LIMIT_PLAYLIST_QUEUE",
+        "RATE_LIMIT_PLAYLIST_TRACKS_ALL",
+    )
+
+    def test_zero_is_accepted_as_off(self):
+        for name in self._NAMES:
+            with self.subTest(name=name):
+                s = Settings(_env_file=None, **{name: 0})
+                self.assertEqual(getattr(s, name), 0)
+
+    def test_negative_is_refused(self):
+        for name in self._NAMES:
+            with (
+                self.subTest(name=name),
+                self.assertRaisesRegex(ValueError, name),
+            ):
+                Settings(_env_file=None, **{name: -1})
 
 
 if __name__ == "__main__":  # pragma: no cover

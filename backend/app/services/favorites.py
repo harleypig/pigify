@@ -6,6 +6,7 @@ Saved Tracks and Last.fm loved tracks. Designed to degrade gracefully
 when a service is not connected.
 """
 
+import logging
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -20,6 +21,8 @@ from app.models.favorites import (
 )
 from app.services import lastfm
 from app.services.spotify import SpotifyService
+
+logger = logging.getLogger(__name__)
 
 
 def _now_iso() -> str:
@@ -142,8 +145,13 @@ class FavoritesService:
                 else:
                     await self.spotify.remove_saved_tracks([track.spotify_id])
                 results.append(ServiceResult(service="spotify", ok=True))
-            except Exception as e:
-                results.append(ServiceResult(service="spotify", ok=False, error=str(e)))
+            except Exception:
+                logger.exception("favorites %s: Spotify write failed", action)
+                results.append(
+                    ServiceResult(
+                        service="spotify", ok=False, error="Spotify request failed"
+                    )
+                )
         else:
             results.append(
                 ServiceResult(
@@ -168,8 +176,13 @@ class FavoritesService:
                         self.lastfm_session_key, track.artist, track.name
                     )
                 results.append(ServiceResult(service="lastfm", ok=True))
-            except Exception as e:
-                results.append(ServiceResult(service="lastfm", ok=False, error=str(e)))
+            except Exception:
+                logger.exception("favorites %s: Last.fm write failed", action)
+                results.append(
+                    ServiceResult(
+                        service="lastfm", ok=False, error="Last.fm request failed"
+                    )
+                )
         else:
             detail = (
                 "Last.fm not connected"
@@ -202,11 +215,12 @@ class FavoritesService:
         spotify_tracks: list[dict] = []
         try:
             spotify_tracks = await self.spotify.get_saved_tracks(max_tracks=max_tracks)
-        except Exception as e:
+        except Exception:
+            logger.exception("favorites reconcile: Spotify saved tracks fetch failed")
             return SyncSummary(
                 ran_at=_now_iso(),
                 services_checked=services,
-                error=f"Failed to fetch Spotify saved tracks: {e}",
+                error="Failed to fetch Spotify saved tracks",
             )
 
         lastfm_pairs: list[tuple[str, str]] = []

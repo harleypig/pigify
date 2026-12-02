@@ -112,6 +112,24 @@ class Settings(BaseSettings):
     # Tunable via env so we can dial up if Spotify/Last.fm tolerate more.
     LASTFM_HYDRATE_CONCURRENCY: int = 10
     PLAYLIST_FETCH_CONCURRENCY: int = 8
+    # Most playlists one recipe source may read: `all_playlists` stops paging
+    # past it and a `playlists:` list longer than it is refused, rather than
+    # walking the whole library. 0 means no cap; negative is refused at load.
+    RECIPE_MAX_PLAYLISTS: int = 200
+
+    # Per-user rate limits on the endpoints that fan out to Spotify/Last.fm:
+    # requests allowed per RATE_LIMIT_WINDOW_SEC, counted in process (one
+    # worker per instance). Over the limit gets a 429 with Retry-After. Set
+    # a limit to 0 to turn it off; negative is refused at load.
+    RATE_LIMIT_WINDOW_SEC: int = 60
+    # Recipe resolve, play, play-adhoc and materialize share one budget.
+    RATE_LIMIT_RECIPE_RESOLVE: int = 10
+    RATE_LIMIT_PLAYLIST_HYDRATE: int = 30
+    RATE_LIMIT_PLAYLIST_QUEUE: int = 20
+    # Only GET /api/playlists/{id}/tracks?all=true; the UI calls it on every
+    # playlist open.
+    RATE_LIMIT_PLAYLIST_TRACKS_ALL: int = 30
+
     # Per-user DB engines are cached forever today; cap so a long-running
     # process with many users doesn't accumulate engines (and FDs) without
     # bound. Least-recently-used engines are disposed when the cap is hit.
@@ -174,8 +192,8 @@ class Settings(BaseSettings):
     def _load_secret_files(self) -> "Settings":
         # A *_FILE path (Docker secret) overrides the matching plain value
         # when the file exists and is non-empty. Runs before
-        # _require_secret_key_in_prod so a file-provided SECRET_KEY satisfies
-        # the production check.
+        # _require_secret_key_outside_dev so a file-provided SECRET_KEY
+        # satisfies that check.
         file_backed = (
             ("SPOTIFY_CLIENT_ID_FILE", "SPOTIFY_CLIENT_ID"),
             ("SPOTIFY_CLIENT_SECRET_FILE", "SPOTIFY_CLIENT_SECRET"),
@@ -199,32 +217,49 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def _require_secret_key_in_prod(self) -> "Settings":
+    def _require_secret_key_outside_dev(self) -> "Settings":
+        # Same test as the cookie and dev-endpoint checks: anything that is
+        # not development (staging included) is treated as a deployment.
         if (
-            self.ENVIRONMENT.lower() == "production"
+            self.ENVIRONMENT.lower() != "development"
             and self.SECRET_KEY == _INSECURE_SECRET_KEY
         ):
             raise ValueError(
-                "SECRET_KEY must be set to a strong, unique value in production "
-                "(refusing to boot with the built-in default)."
+                "SECRET_KEY must be set to a strong, unique value outside "
+                "development (refusing to boot with the built-in default)."
             )
         return self
 
     @model_validator(mode="after")
-    def _require_spotify_credentials_in_prod(self) -> "Settings":
+    def _require_spotify_credentials_outside_dev(self) -> "Settings":
         # The Spotify client id/secret may come from a file OR .env, so the
         # compose no longer forces them as required Docker secrets. Re-assert
-        # the fail-fast here: production must not boot without them, or OAuth
+        # the fail-fast here: a deployment must not boot without them, or OAuth
         # would only fail later, at sign-in. (Runs after _load_secret_files,
         # so a file-provided value counts.)
-        if self.ENVIRONMENT.lower() == "production" and not (
+        if self.ENVIRONMENT.lower() != "development" and not (
             self.SPOTIFY_CLIENT_ID and self.SPOTIFY_CLIENT_SECRET
         ):
             raise ValueError(
-                "SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET must be set in "
-                "production (via .env or a *_FILE secret); refusing to boot "
+                "SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET must be set outside "
+                "development (via .env or a *_FILE secret); refusing to boot "
                 "without them."
             )
+        return self
+
+    @model_validator(mode="after")
+    def _limits_not_negative(self) -> "Settings":
+        # 0 already means "off" for each of these, so a negative value has no
+        # meaning of its own; refuse it rather than guess.
+        for name in (
+            "RECIPE_MAX_PLAYLISTS",
+            "RATE_LIMIT_RECIPE_RESOLVE",
+            "RATE_LIMIT_PLAYLIST_HYDRATE",
+            "RATE_LIMIT_PLAYLIST_QUEUE",
+            "RATE_LIMIT_PLAYLIST_TRACKS_ALL",
+        ):
+            if getattr(self, name) < 0:
+                raise ValueError(f"{name} must be 0 (off) or a positive number.")
         return self
 
     @model_validator(mode="after")

@@ -18,16 +18,20 @@ presets are migrated into the DB on first authenticated access.
 """
 
 import asyncio
+import logging
 import time
 from bisect import bisect_left
 from collections import defaultdict
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, model_validator
 
+from app.api.rate_limit import enforce as _enforce_rate_limit
+from app.api.rate_limit import rate_limit
 from app.auth.session import require_fresh_token as _require_token
 from app.auth.session import require_spotify_id as _require_spotify_user
+from app.config import settings
 from app.db.repositories import saved_sorts as saved_sorts_repo
 from app.db.session import user_session_scope
 from app.models.playlist import Playlist, Track
@@ -35,6 +39,8 @@ from app.services import lastfm
 from app.services.connections import get_connection
 from app.services.sort_fields import SORT_FIELD_KEYS, SORT_FIELDS
 from app.services.spotify import SpotifyService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -308,7 +314,10 @@ class QueueRequest(BaseModel):
     device_id: str | None = None
 
 
-@router.post("/{playlist_id}/queue")
+@router.post(
+    "/{playlist_id}/queue",
+    dependencies=[Depends(rate_limit("playlist_queue", "RATE_LIMIT_PLAYLIST_QUEUE"))],
+)
 async def queue_playlist(request: Request, playlist_id: str, body: QueueRequest):
     """Append the given track URIs to the playback queue (capped)."""
     spotify = SpotifyService(await _require_token(request))
@@ -331,6 +340,13 @@ async def get_playlist_tracks(
     all: bool = False,
 ):
     """Get tracks. With ?all=true, paginates through every track."""
+    if all:
+        # Only the full listing pages through the playlist, so only it is
+        # counted, and before the token is read so a refused request cannot
+        # trigger an upstream token refresh.
+        _enforce_rate_limit(
+            request, "playlist_tracks_all", settings.RATE_LIMIT_PLAYLIST_TRACKS_ALL
+        )
     spotify = SpotifyService(await _require_token(request))
     if all:
         return await spotify.get_all_playlist_tracks(playlist_id)
@@ -351,7 +367,12 @@ class HydrateRequest(BaseModel):
     )  # subset of {"audio_features","lastfm"}
 
 
-@router.post("/{playlist_id}/hydrate")
+@router.post(
+    "/{playlist_id}/hydrate",
+    dependencies=[
+        Depends(rate_limit("playlist_hydrate", "RATE_LIMIT_PLAYLIST_HYDRATE"))
+    ],
+)
 async def hydrate_tracks(
     request: Request,
     playlist_id: str,
@@ -380,9 +401,12 @@ async def hydrate_tracks(
     if "audio_features" in sources:
         try:
             features = await spotify.get_audio_features(track_ids)
-        except Exception as e:
+        except Exception:
+            # The exception text carries the upstream URL, so it goes to the
+            # log only.
+            logger.exception("hydrate: audio features request failed")
             features = {}
-            out["warnings"].append(f"audio_features: {e}")
+            out["warnings"].append("audio_features: Spotify request failed")
         if not features:
             out["warnings"].append(
                 "audio_features unavailable "

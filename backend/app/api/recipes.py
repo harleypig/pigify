@@ -23,10 +23,11 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.rate_limit import rate_limit
 from app.auth.session import require_fresh_token as _require_token
 from app.auth.session import require_spotify_id as _require_spotify_user
 from app.db.repositories import saved_filters as saved_filters_repo
@@ -34,12 +35,17 @@ from app.db.session import user_session_scope
 from app.models.playlist import Track
 from app.services.recipes import (
     Recipe,
+    RecipeSourceTooLargeError,
+    ResolveResult,
     StoredRecipe,
     resolve_recipe,
 )
 from app.services.spotify import SpotifyService
 
 router = APIRouter()
+
+# Every route that can resolve a recipe draws on one per-user budget.
+_limit_resolve = Depends(rate_limit("recipe_resolve", "RATE_LIMIT_RECIPE_RESOLVE"))
 
 
 def _lastfm_username(request: Request) -> str | None:
@@ -223,6 +229,16 @@ async def _load_recipe_payload(request: Request, recipe_id: str) -> dict[str, An
 # =============================== Resolve ====================================
 
 
+async def _resolve(
+    request: Request, recipe: Recipe, spotify: SpotifyService
+) -> ResolveResult:
+    """Resolve ``recipe``, refusing one over the playlist cap with a 422."""
+    try:
+        return await resolve_recipe(recipe, spotify, _lastfm_username(request))
+    except RecipeSourceTooLargeError as e:
+        raise HTTPException(422, str(e)) from e
+
+
 class TrackSource(BaseModel):
     id: str
     name: str
@@ -237,11 +253,11 @@ class ResolveResponse(BaseModel):
     resolved_at: str
 
 
-@router.post("/resolve", response_model=ResolveResponse)
+@router.post("/resolve", response_model=ResolveResponse, dependencies=[_limit_resolve])
 async def resolve_adhoc(request: Request, recipe: Recipe):
     """Resolve a recipe without saving it (used for live preview)."""
     spotify = SpotifyService(await _require_token(request))
-    result = await resolve_recipe(recipe, spotify, _lastfm_username(request))
+    result = await _resolve(request, recipe, spotify)
     return ResolveResponse(
         tracks=result.tracks,
         warnings=result.warnings,
@@ -251,12 +267,16 @@ async def resolve_adhoc(request: Request, recipe: Recipe):
     )
 
 
-@router.post("/{recipe_id}/resolve", response_model=ResolveResponse)
+@router.post(
+    "/{recipe_id}/resolve",
+    response_model=ResolveResponse,
+    dependencies=[_limit_resolve],
+)
 async def resolve_saved(request: Request, recipe_id: str):
     raw = await _load_recipe_payload(request, recipe_id)
     recipe = Recipe(**{k: v for k, v in raw.items() if k in Recipe.model_fields})
     spotify = SpotifyService(await _require_token(request))
-    result = await resolve_recipe(recipe, spotify, _lastfm_username(request))
+    result = await _resolve(request, recipe, spotify)
     return ResolveResponse(
         tracks=result.tracks,
         warnings=result.warnings,
@@ -303,7 +323,9 @@ async def _play_uris(
     return queued
 
 
-@router.post("/{recipe_id}/play", response_model=PlayResponse)
+@router.post(
+    "/{recipe_id}/play", response_model=PlayResponse, dependencies=[_limit_resolve]
+)
 async def play_recipe(
     request: Request,
     recipe_id: str,
@@ -317,7 +339,7 @@ async def play_recipe(
     else:
         raw = await _load_recipe_payload(request, recipe_id)
         recipe = Recipe(**{k: v for k, v in raw.items() if k in Recipe.model_fields})
-        result = await resolve_recipe(recipe, spotify, _lastfm_username(request))
+        result = await _resolve(request, recipe, spotify)
         uris = [t.uri for t in result.tracks if t.uri]
         warnings = result.warnings
 
@@ -334,11 +356,11 @@ async def play_recipe(
     )
 
 
-@router.post("/play-adhoc", response_model=PlayResponse)
+@router.post("/play-adhoc", response_model=PlayResponse, dependencies=[_limit_resolve])
 async def play_adhoc(request: Request, recipe: Recipe, device_id: str | None = None):
     """Resolve and play an unsaved recipe in one call."""
     spotify = SpotifyService(await _require_token(request))
-    result = await resolve_recipe(recipe, spotify, _lastfm_username(request))
+    result = await _resolve(request, recipe, spotify)
     uris = [t.uri for t in result.tracks if t.uri]
     if not uris:
         raise HTTPException(400, "Recipe resolved to zero playable tracks")
@@ -366,7 +388,11 @@ class MaterializeResponse(BaseModel):
     track_count: int
 
 
-@router.post("/{recipe_id}/materialize", response_model=MaterializeResponse)
+@router.post(
+    "/{recipe_id}/materialize",
+    response_model=MaterializeResponse,
+    dependencies=[_limit_resolve],
+)
 async def materialize_recipe(
     request: Request, recipe_id: str, body: MaterializeRequest
 ):
@@ -378,7 +404,7 @@ async def materialize_recipe(
         uris = list(body.uris)
     else:
         recipe = Recipe(**{k: v for k, v in raw.items() if k in Recipe.model_fields})
-        result = await resolve_recipe(recipe, spotify, _lastfm_username(request))
+        result = await _resolve(request, recipe, spotify)
         uris = [t.uri for t in result.tracks if t.uri]
 
     if not uris:

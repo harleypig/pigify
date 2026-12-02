@@ -101,7 +101,19 @@ class FavoritesConnectedTest(unittest.IsolatedAsyncioTestCase):
             result = await self.svc.love(_track())
         lastfm_res = next(r for r in result.results if r.service == "lastfm")
         self.assertFalse(lastfm_res.ok)
-        self.assertIn("boom", lastfm_res.error or "")
+        # The exception text stays in the server log, never the response.
+        self.assertEqual(lastfm_res.error, "Last.fm request failed")
+
+    async def test_love_hides_spotify_exception_text(self) -> None:
+        async def _boom(ids: list[str]) -> None:
+            raise RuntimeError("https://api.spotify.com/v1/me/tracks?ids=sp1")
+
+        self.spotify.save_tracks = _boom  # type: ignore[assignment]
+        with mock.patch.object(fav_mod.lastfm, "love_track", new=mock.AsyncMock()):
+            result = await self.svc.love(_track())
+        spotify_res = next(r for r in result.results if r.service == "spotify")
+        self.assertFalse(spotify_res.ok)
+        self.assertEqual(spotify_res.error, "Spotify request failed")
 
     async def test_connection_status_connected(self) -> None:
         statuses = self.svc.connection_status()
@@ -157,9 +169,7 @@ class FavoritesConnectedTest(unittest.IsolatedAsyncioTestCase):
 
         self.spotify.get_saved_tracks = _boom  # type: ignore[assignment]
         summary = await self.svc.reconcile()
-        self.assertIsNotNone(summary.error)
-        assert summary.error is not None
-        self.assertIn("spotify down", summary.error)
+        self.assertEqual(summary.error, "Failed to fetch Spotify saved tracks")
 
 
 class FavoritesLastfmNotConnectedTest(unittest.IsolatedAsyncioTestCase):
