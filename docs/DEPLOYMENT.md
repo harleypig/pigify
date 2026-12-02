@@ -108,6 +108,14 @@ library) or **placeholder** (a UI-only identity; Spotify panels are empty).
 For real invites use a **throwaway demo Spotify account**, never your own —
 its refresh token is stored with the invite.
 
+That token stays on the server. A real demo session's cookie carries only
+the invite id, and pigify mints the guest's access tokens from the stored
+token. Revoking an invite clears its token at once. An invite's token is
+also cleared once the invite is finished: unused past its redeem window,
+or redeemed and past its duration. A background sweep does this every 15
+minutes and at startup. A guest keeps the access token they already hold
+until it expires, at most an hour after it was minted.
+
 ### Minting (owner, via CLI)
 
 ```bash
@@ -184,12 +192,16 @@ you expose an instance beyond a network you trust.
   `ENVIRONMENT` is anything but `development`. It is **signed, not
   encrypted**: its contents, refresh token included, are base64-encoded JSON
   that whoever holds the cookie can read. A stolen cookie therefore yields
-  a refresh token that outlives the session.
+  a refresh token that outlives the session. This holds for an owner's own
+  Spotify login, not for a demo-invite session, whose cookie holds no
+  refresh token.
 - **Demo invites store a refresh token.** A real invite's refresh token is
-  kept in the system database, and it stays there after the invite is
-  redeemed or revoked. Redeeming copies it into the guest's session cookie,
-  so a guest who decodes that cookie keeps the demo account's token past
-  the time box. That is why a real invite must use a throwaway account.
+  kept in the system database, unencrypted, while the invite can still be
+  used. It never reaches the guest: their session carries only the invite
+  id. It is cleared when the invite is revoked, when an unused invite's
+  redeem window ends, and when a redeemed invite's session ends. Until
+  then it is exposed to anyone who reads the data volume, which is why a
+  real invite must still use a throwaway account.
 - **No application-level rate limiting.** The backend limits no inbound
   requests (its only throttling is backing off when Spotify returns 429),
   and the shipped nginx configs set no limits either. If you expose the
