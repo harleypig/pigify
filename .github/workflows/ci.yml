@@ -71,14 +71,16 @@ jobs:
 
       # Poetry and pre-commit are installed from requirements files that pin
       # every package to a version and its hashes, so pip refuses anything
-      # the index serves that differs from what was compiled. Each gets its
-      # own venv, and only its command is put on PATH.
+      # the index serves that differs from what was compiled. Wheels only:
+      # a source build would fetch its build dependencies without hash
+      # checks, and every pinned package has a cp312 manylinux wheel. Each
+      # gets its own venv, and only its command is put on PATH.
       - name: Install Poetry
         timeout-minutes: 2  # slowest 13s
         run: |
           python3.12 -m venv "$RUNNER_TEMP/tools/poetry"
           "$RUNNER_TEMP/tools/poetry/bin/pip" install --require-hashes \
-            -r .github/tools/requirements-poetry.txt
+            --only-binary :all: -r .github/tools/requirements-poetry.txt
           mkdir -p "$RUNNER_TEMP/tools/bin"
           ln -s "$RUNNER_TEMP/tools/poetry/bin/poetry" "$RUNNER_TEMP/tools/bin/"
           echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
@@ -109,7 +111,7 @@ jobs:
         run: |
           python3.12 -m venv "$RUNNER_TEMP/tools/pre-commit"
           "$RUNNER_TEMP/tools/pre-commit/bin/pip" install --require-hashes \
-            -r .github/tools/requirements-pre-commit.txt
+            --only-binary :all: -r .github/tools/requirements-pre-commit.txt
           ln -s "$RUNNER_TEMP/tools/pre-commit/bin/pre-commit" "$RUNNER_TEMP/tools/bin/"
 
       # zizmor runs online only when it finds a token, and its online audits
