@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Decide which of a CI job's scans run, from its change filter's result.
+#
+# Each scan runs when its filter matched. Every scan runs instead when the
+# selection cannot be trusted: on a release tag, when the filter step did
+# not succeed, when the change list is empty, or when more than
+# MAX_CHANGED files changed (the pull-request file list stops at 3000, and
+# a change that large is better scanned whole).
+#
+# Inputs, from the environment:
+#   SCANS           one `name=true|false` per line, the filter's verdicts
+#   FILTER_OUTCOME  the filter step's outcome (success, failure, skipped)
+#   CHANGED         how many files the filter saw change
+#   RELEASE_TAG     `true` on a release tag push
+#
+# Writes `name=true|false` for each scan, and `full=true|false`, to
+# $GITHUB_OUTPUT.
+
+set -euo pipefail
+
+MAX_CHANGED=50
+
+#-----------------------------------------------------------------------------
+# Why every scan must run, or nothing when the filter's verdicts stand.
+full_reason() {
+  if [[ ${RELEASE_TAG:-} == true ]]; then
+    echo "a release tag is being built"
+
+  elif [[ ${FILTER_OUTCOME:-} != success ]]; then
+    echo "the change filter did not succeed (${FILTER_OUTCOME:-no outcome})"
+
+  elif [[ ! ${CHANGED:-} =~ ^[0-9]+$ ]]; then
+    echo "the change filter reported no file count"
+
+  elif ((CHANGED == 0)); then
+    echo "the change list is empty"
+
+  elif ((CHANGED > MAX_CHANGED)); then
+    echo "$CHANGED files changed, more than $MAX_CHANGED"
+  fi
+}
+
+#-----------------------------------------------------------------------------
+if [[ -z ${SCANS//[[:space:]]/} ]]; then
+  echo "::error::scan-scope was given no scans to decide."
+  exit 1
+fi
+
+reason=$(full_reason)
+
+if [[ -n $reason ]]; then
+  echo "::notice title=Running every scan::Every scan in this job runs: $reason."
+  echo "full=true" >> "$GITHUB_OUTPUT"
+
+else
+  echo "full=false" >> "$GITHUB_OUTPUT"
+fi
+
+while IFS='=' read -r name verdict; do
+  [[ -n $name ]] || continue
+
+  if [[ -n $reason || $verdict == true ]]; then
+    echo "$name=true" >> "$GITHUB_OUTPUT"
+
+  else
+    echo "$name=false" >> "$GITHUB_OUTPUT"
+  fi
+done <<< "${SCANS:-}"

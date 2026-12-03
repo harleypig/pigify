@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Tests for scan-scope: each case sets the step's inputs, runs it, and
+# compares what it wrote to $GITHUB_OUTPUT. Run from anywhere; exits
+# non-zero on the first failing case.
+
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+failures=0
+
+#-----------------------------------------------------------------------------
+# check NAME EXPECTED_OUTPUT VAR=VALUE...
+# EXPECTED_OUTPUT is the $GITHUB_OUTPUT lines, space-separated, or `error`
+# when the script must exit non-zero.
+check() {
+  local name=$1 expected=$2 got rc=0
+  shift 2
+
+  : > "$work/out"
+  : > "$work/summary"
+
+  env -i PATH="$PATH" GITHUB_OUTPUT="$work/out" \
+    GITHUB_STEP_SUMMARY="$work/summary" "$@" \
+    "$here/scan-scope" > "$work/stdout" 2>&1 || rc=$?
+
+  if ((rc != 0)); then
+    got=error
+
+  else
+    got=$(tr '\n' ' ' < "$work/out" | sed 's/ $//')
+  fi
+
+  if [[ $got == "$expected" ]]; then
+    echo "ok   $name"
+
+  else
+    echo "FAIL $name"
+    echo "     expected: $expected"
+    echo "     got:      $got"
+    ((++failures))
+  fi
+}
+
+#-----------------------------------------------------------------------------
+two=$'backend=true\nfrontend=false'
+
+check "filter verdicts stand" "full=false backend=true frontend=false" \
+  SCANS="$two" FILTER_OUTCOME=success CHANGED=3
+
+check "nothing matched, nothing scanned" "full=false dast=false" \
+  SCANS="dast=false" FILTER_OUTCOME=success CHANGED=2
+
+check "release tag scans everything" "full=true semgrep=true" \
+  SCANS="semgrep=false" FILTER_OUTCOME=skipped RELEASE_TAG=true
+
+check "filter failed scans everything" "full=true backend=true frontend=true" \
+  SCANS="$two" FILTER_OUTCOME=failure CHANGED=
+
+check "filter skipped off a tag scans everything" "full=true dast=true" \
+  SCANS="dast=false" FILTER_OUTCOME=skipped
+
+check "missing count scans everything" "full=true dast=true" \
+  SCANS="dast=false" FILTER_OUTCOME=success CHANGED=
+
+check "empty change list scans everything" "full=true dast=true" \
+  SCANS="dast=false" FILTER_OUTCOME=success CHANGED=0
+
+check "50 changed files keeps the verdicts" "full=false dast=false" \
+  SCANS="dast=false" FILTER_OUTCOME=success CHANGED=50
+
+check "51 changed files scans everything" "full=true dast=true" \
+  SCANS="dast=false" FILTER_OUTCOME=success CHANGED=51
+
+check "no scans given is an error" "error" \
+  SCANS="" FILTER_OUTCOME=success CHANGED=3
+
+((failures == 0)) || {
+  echo "$failures case(s) failed"
+  exit 1
+}
