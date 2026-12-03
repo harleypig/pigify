@@ -197,10 +197,10 @@ the QA rule names:
 |---|-----------|--------|
 | 1 | Format | **Active** — `ruff format` (backend), `biome` (frontend). |
 | 2 | Lint | **Active** — `ruff check`, `biome check` (recommended set, no rule overrides). |
-| 3 | Type-check | **Active** — `pyright app` (0 errors, no suppressions), `tsc --noEmit`. |
+| 3 | Type-check | **Active** — `pyright app` (0 errors; one suppression, a `# type: ignore[arg-type]` in `backend/app/services/recipes.py`), `tsc --noEmit` (no `@ts-` suppressions). |
 | 4 | Code smell / complexity | **Active** — covered by ruff (B/C4/SIM/RUF) + biome recommended. |
 | 5 | Security (SAST/SCA/DAST/secrets) | **Active** — semgrep + osv-scanner + trivy + ZAP baseline in CI; dependabot; gitleaks + detect-private-key in pre-commit. See `.github/`. |
-| 6 | Tests | **Active** — backend pytest, frontend Vitest (jsdom+RTL across all components plus co-located `*.helpers.ts` pure-helper modules). Count them with `poetry run pytest --collect-only -o addopts= -q` and `npx vitest list` (one line per test). e2e via Playwright still planned (TODO.md). |
+| 6 | Tests | **Active** — backend pytest, frontend Vitest (jsdom+RTL across every component except `EditPlaylistInfo` and `OwnerThemeToggle`, which have no test, plus co-located `*.helpers.ts` pure-helper modules). Count them with `poetry run pytest --collect-only -o addopts= -q` and `npx vitest list` (one line per test). e2e via Playwright still planned (TODO.md). |
 | 7 | UI/UX & accessibility | **Off (manual)** — no automated a11y yet; biome a11y rules cover some. Manual pass during review. |
 | 8 | End-to-end | **Planned** — no Playwright suite yet; exercise critical flows manually. |
 | 9 | Compatibility | **Active** (backend) — Python 3.12/3.14 CI matrix. Single web target otherwise; desktop/mobile are future (see top). |
@@ -238,3 +238,18 @@ Reconcile means:
 CI's DAST job is the backstop, but the allowlist is reconciled by hand
 alongside the change. Run the baseline locally when unsure (the ZAP step in
 `.github/workflows/ci.yml`).
+
+## Repo-local labels
+
+This table declares the labels this repository uses that the shared label
+taxonomy does not define. Each is a Dependabot ecosystem label: the bot
+creates and applies it, on its own pull requests only, and it carries no
+triage meaning. Never apply or remove one by hand, and do not retire one
+while `.github/dependabot.yml` declares its ecosystem — the bot re-creates
+it.
+
+| Label | Scope | Comes from |
+|-------|-------|------------|
+| `docker` | Dependabot pull requests that bump a Dockerfile base image | the two `docker` ecosystem entries in `.github/dependabot.yml` (`/backend`, `/frontend`) |
+| `javascript` | Dependabot pull requests that bump frontend npm packages | the `npm` ecosystem entry in `.github/dependabot.yml` (`/frontend`) |
+| `python` | Dependabot pull requests that bump backend Python packages | the `pip` ecosystem entry in `.github/dependabot.yml` (`/backend`) |
