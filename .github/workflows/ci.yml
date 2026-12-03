@@ -105,11 +105,25 @@ jobs:
             -r .github/tools/requirements-pre-commit.txt
           ln -s "$RUNNER_TEMP/tools/pre-commit/bin/pre-commit" "$RUNNER_TEMP/tools/bin/"
 
+      # zizmor runs online only when it finds a token, and its online audits
+      # are the ones that check the pinned actions against GitHub's advisory
+      # database (known-vulnerable-actions) and that each pinned commit
+      # belongs to its repository. It needs no permission beyond reading
+      # public data, so the job's read-only token is enough, and it is given
+      # to this step alone rather than to the hooks that run repository code.
+      - name: Audit workflows (zizmor, online)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          pre-commit run zizmor --all-files
+          --config .pre-commit-config.yaml
+
       - name: Run check hooks
         # no-commit-to-branch is a local developer guard; in CI the checkout
         # legitimately sits on master (on push-to-master runs), so skip it.
+        # zizmor ran in the step above, with its token.
         env:
-          SKIP: no-commit-to-branch
+          SKIP: no-commit-to-branch,zizmor
         run: >-
           pre-commit run --all-files
           --config .pre-commit-config.yaml
