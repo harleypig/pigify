@@ -526,7 +526,11 @@ async def combined_track_detail(
                     or None,
                 }
             elif err:
-                out["lastfm"] = {"tier": lfm_conn.tier, "error": err}
+                logger.error("track detail: Last.fm track info failed: %s", err)
+                out["lastfm"] = {
+                    "tier": lfm_conn.tier,
+                    "error": "Last.fm request failed",
+                }
 
             cached_sim = (
                 None
