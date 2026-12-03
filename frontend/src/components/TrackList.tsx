@@ -9,6 +9,7 @@ import {
 import {
   apiService,
   type Playlist,
+  rateLimitMessage,
   type SortField,
   type SortPreset,
   type Track,
@@ -270,7 +271,12 @@ function TrackList({
         setWarnings(r.warnings || []);
       } catch (e) {
         console.error("Hydration failed:", e);
-        setWarnings(["Failed to fetch extra data for sort"]);
+        const limited = rateLimitMessage(e);
+        setWarnings([
+          limited
+            ? `Failed to fetch extra data for sort: ${limited}`
+            : "Failed to fetch extra data for sort",
+        ]);
       } finally {
         setHydrating(false);
       }

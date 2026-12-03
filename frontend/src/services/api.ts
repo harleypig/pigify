@@ -22,6 +22,30 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/**
+ * The text to show for a rate-limited (HTTP 429) request, or `null` when the
+ * error is not a 429. The backend's `detail` already names the wait, so it is
+ * shown as it is; without one, the wait comes from `Retry-After` (whole
+ * seconds; the HTTP-date form is not sent by our backend and is ignored).
+ */
+export function rateLimitMessage(error: unknown): string | null {
+  if (!axios.isAxiosError(error) || error.response?.status !== 429) {
+    return null;
+  }
+
+  const detail = error.response.data?.detail;
+  if (typeof detail === "string" && detail) return detail;
+
+  const retryAfter = String(error.response.headers?.["retry-after"] ?? "");
+  if (/^\d+$/.test(retryAfter)) {
+    const seconds = Number(retryAfter);
+    const unit = seconds === 1 ? "second" : "seconds";
+    return `Too many requests. Try again in ${seconds} ${unit}.`;
+  }
+
+  return "Too many requests. Try again in a moment.";
+}
+
 export interface Playlist {
   id: string;
   name: string;
