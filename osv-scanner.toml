@@ -1,5 +1,6 @@
 # osv-scanner allowlist — reviewed, accepted findings. Each needs a reason.
-# See the global rules/osv-scanner.md.
+# One [[IgnoredVulns]] entry per finding, with its id and that reason; the
+# format is in osv-scanner's own configuration documentation.
 #
 # Currently empty: the previously-allowlisted findings were all resolved by
 # dependency bumps —
