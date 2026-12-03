@@ -56,7 +56,9 @@ class Invite(SystemBase, TimestampMixin):
     On first redeem the invite *activates* (`activated_at` set) and is burned
     so it can't start another session. `kind` selects a real Spotify-backed
     session (using `refresh_token`, the demo account's) or a UI-only
-    placeholder. `revoked_at` lets the owner kill an unused invite.
+    placeholder. `revoked_at` lets the owner kill an invite, used or not:
+    an unused one can no longer be redeemed, and a used one can no longer
+    mint access tokens, since revoking also clears `refresh_token`.
 
     `refresh_token` stays server-side (sessions carry the invite id) and is
     nulled once the invite is finished: revoked, past `redeem_by` unused, or
