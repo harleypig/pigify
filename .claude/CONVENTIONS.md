@@ -86,8 +86,10 @@ examples/       user-facing copy-paste: image-based docker-compose.yml
 - **Lint + format: Biome** (`npm run check` / `npm run format`) — not
   ESLint/Prettier. **Type check: `tsc --noEmit`** (`npm run typecheck`).
   **Tests: Vitest** (`npm test`). Biome runs the **recommended** ruleset with
-  no rule overrides; `frontend/biome.json` only excludes the generated
-  `src/data/changelog.ts` (and `dist`) from lint/format.
+  no rule overrides; `frontend/biome.json` only excludes `dist` and the
+  generated `src/data/changelog.ts` from lint/format. That file is ignored
+  by git and written by the dev, build, typecheck and test hooks; see
+  `WORKFLOW.md`.
 - **Plain CSS**, co-located per component. No Mantine / component
   framework.
 - **All backend calls go through `/api`**, proxied by Vite in dev and by
@@ -207,7 +209,7 @@ the QA rule names:
 | 10 | Performance & load | **Missing** — nothing measures latency, throughput or load, and no decision has been taken on whether to. |
 | 11 | Reliability & observability | **Missing** — `/health` + `/api/health/db` liveness only; no metrics or alerting, and no decision has been taken on them. |
 | 12 | Build | **Active** — `docker compose build`; `npm run build`; trivy image scan in CI. |
-| 13 | Documentation | **Active** — README + `docs/` + this file; markdownlint (`.markdownlint.json`) wired into pre-commit. Generated "What's new" changelog regenerated as a pre-PR prep step (`npm run generate:changelog`, then commit — never in CI); see `WORKFLOW.md`. |
+| 13 | Documentation | **Active** — README + `docs/` + this file; markdownlint (`.markdownlint.json`) wired into pre-commit. The "What's new" changelog is generated on every dev, build, typecheck and test run and never committed, so there is no prep step; see `WORKFLOW.md`. |
 | 14 | Code review | **Off** — solo repo, so no human peer review is required; PRs are self-reviewed (or via the pr-review tooling). |
 | 15 | CI | **Active** — `.github/workflows/ci.yml` runs the above and gates merges. |
 | 16 | Safety | **N/A** — moves no money and controls no device; it changes only the signed-in user's own Spotify library and playlists, at that user's request. |

@@ -126,10 +126,6 @@ jobs:
               - 'backend/**'
             frontend:
               - 'frontend/**'
-              # Regenerated in every PR as it lands, so counting it rebuilt
-              # the image on every PR. It is data; the release job builds
-              # and scans the image with it at tag time.
-              - '!frontend/src/data/changelog.ts'
             workflow:
               - '.github/workflows/ci.yml'
 
@@ -310,15 +306,14 @@ jobs:
         id: changes
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
-          # `every` so the changelog can be excluded, as in the Build job:
-          # each path is its own filter, and any match means a change.
+          # `every`, as in the Build job: each path is its own filter, and
+          # any match means a change.
           predicate-quantifier: every
           filters: |
             backend:
               - 'backend/**'
             frontend:
               - 'frontend/**'
-              - '!frontend/src/data/changelog.ts'
             docker:
               - 'docker/**'
             zap:

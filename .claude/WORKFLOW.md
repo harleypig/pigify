@@ -119,20 +119,14 @@ npm run build        # production build
 Pruning completed `[x]` items from `TODO.md` and `docs/ROADMAP.md`, and
 when to do it, is the **push-pr** skill's finalization step.
 
-**Refresh the generated changelog.** The "What's new" changelog
-(`frontend/src/data/changelog.ts`) is generated from git history
-(auto-regenerated on `npm run dev` / `npm run build` via `predev` /
-`prebuild`), but the committed copy drifts behind `master` as commits land.
-Regenerate and commit it here:
-
-```bash
-cd frontend
-npm run generate:changelog   # writes src/data/changelog.ts from git history
-git add src/data/changelog.ts   # commit if it changed
-```
-
-Never run the changelog in CI — CI gates and must not commit. The qa-check
-skill treats it as the Documentation-dimension prep action.
+**The generated changelog needs nothing at merge time.** The "What's new"
+changelog (`frontend/src/data/changelog.ts`) is generated from git history
+and `frontend/src/data/changelog.manual.json` whenever the frontend runs:
+the `predev`, `prebuild`, `pretypecheck` and `pretest` hooks write it. It
+is ignored by git and never committed, because a copy regenerated on a
+branch names that branch's commits, which the squash merge replaces. The
+image build has no git history, so the released image lists the manual
+entries only.
 
 ## Pre-commit
 

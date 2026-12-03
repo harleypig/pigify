@@ -3,3 +3,8 @@ dist/
 .vite/
 *.local
 *.tsbuildinfo
+
+# Generated from git history by scripts/generate-changelog.mjs on every
+# dev, build, typecheck and test run. Never committed: a copy regenerated
+# on a branch names commits the squash merge replaces.
+src/data/changelog.ts
