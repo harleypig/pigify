@@ -140,6 +140,14 @@ Check-only hooks run on `git commit` (`.pre-commit-config.yaml`); the
 auto-fixers live in `.pre-commit-config-fix.yaml` and are **not** installed
 on commit. Run the two in the order the pre-commit rule gives.
 
+**A new worktree needs its dependencies before the first run.** The
+backend and frontend hooks call the project's own tools, so run
+`poetry install` in `backend/` and `npm ci` in `frontend/` first. Without
+them, `pre-commit run` fails in a way that reads like a broken change:
+pyright reports `Import "fastapi" could not be resolved`, pytest stops on
+`ModuleNotFoundError: No module named 'fastapi'` while loading the
+conftest, and the biome, tsc and vitest hooks stop on `not found`.
+
 ## Migrations
 
 Migrations apply automatically on backend startup. Manual control:
