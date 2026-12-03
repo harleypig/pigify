@@ -72,6 +72,19 @@ updates:
       prefix: "chore"
       include: "scope"
 
+  # The security scanners CI runs. The github-actions entry below reads
+  # only `uses:` references, so the scanner images are pinned as FROM lines
+  # in a Dockerfile that nothing builds, which this entry reads.
+  - package-ecosystem: "docker"
+    directory: "/.github/scanners"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+
   # GitHub Actions pins in workflows.
   - package-ecosystem: "github-actions"
     directory: "/"

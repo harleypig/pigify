@@ -23,9 +23,6 @@ env:
   # build-push-action uploads a build record artifact per build, read by
   # nothing here.
   DOCKER_BUILD_RECORD_UPLOAD: "false"
-  # The same scanner, pinned by digest, as the CI workflow's TRIVY_IMAGE.
-  # Bump the two together.
-  TRIVY_IMAGE: "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
 
 jobs:
   scan:
@@ -62,12 +59,13 @@ jobs:
         env:
           COMPONENT: ${{ matrix.component }}
         run: |
+          image=$(.github/scanners/image trivy)
           mkdir -p "$RUNNER_TEMP/trivy-cache"
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             --group-add "$(stat -c %g /var/run/docker.sock)" \
             --volume /var/run/docker.sock:/var/run/docker.sock \
             --volume "$RUNNER_TEMP/trivy-cache:/trivy-cache" \
-            "$TRIVY_IMAGE" image --cache-dir /trivy-cache \
+            "$image" image --cache-dir /trivy-cache \
             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
             --no-progress "pigify-$COMPONENT:scan"

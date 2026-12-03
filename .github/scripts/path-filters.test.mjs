@@ -27,6 +27,7 @@ const cases = {
     ['frontend/Dockerfile', ['frontend']],
     ['.github/workflows/ci.yml', ['workflow']],
     ['.github/scripts/scan-scope', ['scripts']],
+    ['.github/scanners/Dockerfile', ['scanners']],
     // may skip
     ['docs/CI.md', []],
     ['README.md', []],
@@ -37,6 +38,7 @@ const cases = {
     ['frontend/src/App.tsx', ['src']],
     ['.github/workflows/ci.yml', ['workflow']],
     ['.github/scripts/scan-scope', ['workflow']],
+    ['.github/scanners/Dockerfile', ['workflow']],
     // may skip
     ['docs/CI.md', []],
     ['.zap/baseline-rules.tsv', []],
@@ -49,6 +51,7 @@ const cases = {
     ['.zap/baseline-rules.tsv', ['zap']],
     ['.github/workflows/ci.yml', ['workflow']],
     ['.github/scripts/scan-scope', ['scripts']],
+    ['.github/scanners/Dockerfile', ['scanners']],
     // may skip
     ['docs/CI.md', []],
     ['.github/dependabot.yml', []],
