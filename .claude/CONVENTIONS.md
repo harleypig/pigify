@@ -238,3 +238,18 @@ Reconcile means:
 CI's DAST job is the backstop, but the allowlist is reconciled by hand
 alongside the change. Run the baseline locally when unsure (the ZAP step in
 `.github/workflows/ci.yml`).
+
+## Repo-local labels
+
+This table declares the labels this repository uses that the shared label
+taxonomy does not define. Each is a Dependabot ecosystem label: the bot
+creates and applies it, on its own pull requests only, and it carries no
+triage meaning. Never apply or remove one by hand, and do not retire one
+while `.github/dependabot.yml` declares its ecosystem — the bot re-creates
+it.
+
+| Label | Scope | Comes from |
+|-------|-------|------------|
+| `docker` | Dependabot pull requests that bump a Dockerfile base image | the two `docker` ecosystem entries in `.github/dependabot.yml` (`/backend`, `/frontend`) |
+| `javascript` | Dependabot pull requests that bump frontend npm packages | the `npm` ecosystem entry in `.github/dependabot.yml` (`/frontend`) |
+| `python` | Dependabot pull requests that bump backend Python packages | the `pip` ecosystem entry in `.github/dependabot.yml` (`/backend`) |
