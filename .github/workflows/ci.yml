@@ -512,6 +512,22 @@ jobs:
       ${{ startsWith(github.ref, 'refs/tags/backend/v')
           || startsWith(github.ref, 'refs/tags/frontend/v') }}
     needs: [precommit, semgrep, osv-scanner, dast]
+    # One release at a time per component, so two tags pushed close together
+    # never push at the same time; a running release is never cancelled. The
+    # run-level group above is per run, so on its own it does not serialize
+    # tag runs.
+    #
+    # ICEBOX: 2026-12-03 — queue every pending release (`queue: max`).
+    # Keywords: concurrency queue, queue max, pending release cancelled,
+    # third tag replaces pending, release queue, actionlint queue key.
+    # GitHub keeps one pending job per group, so a third tag of the same
+    # component pushed while one release runs and another waits replaces
+    # the waiting one, which ends cancelled and can be re-run. `queue: max`
+    # keeps them all, but actionlint 1.7.12 rejects the key (rhysd/actionlint
+    # #657 - queue key unknown, open). Revisit when actionlint accepts it.
+    concurrency:
+      group: ${{ github.workflow }}-release-${{ startsWith(github.ref_name, 'backend/') && 'backend' || 'frontend' }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     # Slowest healthy run 50s (the last 4 tag runs), plus a trivy DB fetch
     # and scan; 10 covers a cold build.
@@ -527,11 +543,27 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
+      # A queued release can run after a newer tag's, since the queue's order
+      # is not guaranteed, so :latest moves only for the component's newest
+      # tag. versionsort.suffix sorts a pre-release before its release. The
+      # checkout above runs once the job leaves the queue, so it sees every
+      # tag pushed before then.
       - name: Resolve release target from the tag
         id: rel
         env:
           TAG: ${{ github.ref_name }}
         run: |
+          newest=$(git -c versionsort.suffix=- tag --list "${TAG%%/*}/v*" \
+            --sort=-v:refname | head -n 1)
+
+          if [ "$newest" = "$TAG" ]; then
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+
+          else
+            echo "latest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=:latest not moved::$TAG is older than $newest, so this release pushes its version tag only."
+          fi
+
           case "$TAG" in
             backend/v*)
               echo "context=./backend" >> "$GITHUB_OUTPUT"
@@ -596,6 +628,10 @@ jobs:
         env:
           IMAGE: ${{ steps.rel.outputs.image }}
           VERSION: ${{ steps.rel.outputs.version }}
+          LATEST: ${{ steps.rel.outputs.latest }}
         run: |
           docker push "$IMAGE:$VERSION"
-          docker push "$IMAGE:latest"
+
+          if [ "$LATEST" = true ]; then
+            docker push "$IMAGE:latest"
+          fi
