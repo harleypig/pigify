@@ -338,7 +338,7 @@ class PeriodicSweepTests(IsolatedDBTestCase):
             finally:
                 await invite_cleanup.stop_periodic_cleanup()
 
-        self.assertIsNone(invite_cleanup._task)
+        self.assertIsNone(invite_cleanup._periodic.task)
 
     async def test_failed_sweep_does_not_end_the_loop(self) -> None:
         calls = 0

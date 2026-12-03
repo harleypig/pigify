@@ -9,11 +9,10 @@ rest. Best-effort: a failed sweep is logged and retried next interval.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import logging
 
 from app.auth.invites import clear_finished_invite_tokens
+from app.services.periodic import PeriodicTask
 
 log = logging.getLogger(__name__)
 
@@ -21,40 +20,25 @@ log = logging.getLogger(__name__)
 # finished invite's token at rest for a small fraction of that.
 DEFAULT_INTERVAL_SECONDS = 15 * 60
 
-_task: asyncio.Task | None = None
+
+async def _sweep() -> None:
+    cleared = await clear_finished_invite_tokens()
+    if cleared:
+        log.info("invite cleanup: cleared %d refresh token(s)", cleared)
 
 
-async def _loop(interval_seconds: int) -> None:
-    while True:
-        try:
-            cleared = await clear_finished_invite_tokens()
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            log.exception("invite cleanup: sweep failed")
-        else:
-            if cleared:
-                log.info("invite cleanup: cleared %d refresh token(s)", cleared)
-        await asyncio.sleep(interval_seconds)
+_periodic = PeriodicTask(
+    "invite-token-cleanup", _sweep, log, "invite cleanup: sweep failed"
+)
 
 
 def start_periodic_cleanup(
     interval_seconds: int = DEFAULT_INTERVAL_SECONDS,
 ) -> None:
     """Schedule the periodic sweep. Idempotent."""
-    global _task
-    if _task is not None and not _task.done():
-        return
-    _task = asyncio.create_task(_loop(interval_seconds), name="invite-token-cleanup")
+    _periodic.start(interval_seconds)
 
 
 async def stop_periodic_cleanup() -> None:
     """Cancel the periodic sweep, if running."""
-    global _task
-    task = _task
-    _task = None
-    if task is None or task.done():
-        return
-    task.cancel()
-    with contextlib.suppress(asyncio.CancelledError, Exception):
-        await task
+    await _periodic.stop()

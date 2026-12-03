@@ -53,11 +53,6 @@ def generate_code() -> str:
     return secrets.token_urlsafe(24)
 
 
-def _as_utc(dt: datetime) -> datetime:
-    """Normalise a stored datetime to UTC-aware (SQLite returns it naive)."""
-    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
-
-
 async def create_invite(
     *,
     kind: str,

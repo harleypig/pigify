@@ -136,7 +136,7 @@ class CreateRevokeTests(IsolatedDBTestCase):
             self.assertEqual(got.ttl_seconds, 50)
             # redeem_by is ~100s out (defaults would be a week). SQLite
             # returns it naive, so normalise before subtracting.
-            redeem_by = invites_svc._as_utc(got.redeem_by)
+            redeem_by = invites_repo._as_utc(got.redeem_by)
             delta = (redeem_by - before).total_seconds()
             self.assertGreater(delta, 90)
             self.assertLess(delta, 200)
