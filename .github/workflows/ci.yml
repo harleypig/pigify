@@ -60,10 +60,25 @@ jobs:
 
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
-          python-version: ${{ matrix.python-version }}
+          # 3.12 runs the CI tools below, whose hash-pinned requirements are
+          # compiled for it; the last line is the default on PATH, and is
+          # what the backend is tested on.
+          python-version: |
+            3.12
+            ${{ matrix.python-version }}
 
+      # Poetry and pre-commit are installed from requirements files that pin
+      # every package to a version and its hashes, so pip refuses anything
+      # the index serves that differs from what was compiled. Each gets its
+      # own venv, and only its command is put on PATH.
       - name: Install Poetry
-        run: pipx install poetry==2.4.1
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/tools/poetry"
+          "$RUNNER_TEMP/tools/poetry/bin/pip" install --require-hashes \
+            -r .github/tools/requirements-poetry.txt
+          mkdir -p "$RUNNER_TEMP/tools/bin"
+          ln -s "$RUNNER_TEMP/tools/poetry/bin/poetry" "$RUNNER_TEMP/tools/bin/"
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
 
       - name: Install backend dependencies
         working-directory: backend
@@ -84,7 +99,11 @@ jobs:
         run: npm ci
 
       - name: Install pre-commit
-        run: pipx install pre-commit==4.7.0
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/tools/pre-commit"
+          "$RUNNER_TEMP/tools/pre-commit/bin/pip" install --require-hashes \
+            -r .github/tools/requirements-pre-commit.txt
+          ln -s "$RUNNER_TEMP/tools/pre-commit/bin/pre-commit" "$RUNNER_TEMP/tools/bin/"
 
       - name: Run check hooks
         # no-commit-to-branch is a local developer guard; in CI the checkout

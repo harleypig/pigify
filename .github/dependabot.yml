@@ -22,6 +22,22 @@ updates:
       prefix: "chore"
       include: "scope"
 
+  # Poetry and pre-commit for the CI Pre-commit job. Each .in file names
+  # the tool; its .txt is compiled from it with every hash, and Dependabot
+  # recompiles it when it proposes a bump.
+  - package-ecosystem: "pip"
+    directory: "/.github/tools"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      ci-tools:
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+
   # Frontend npm deps.
   - package-ecosystem: "npm"
     directory: "/frontend"
