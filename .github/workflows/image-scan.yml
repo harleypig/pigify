@@ -1,0 +1,73 @@
+name: Image scan
+
+# A weekly rebuild and trivy scan of both images, whatever changed. The CI
+# workflow scans an image only when its component or the workflow changes,
+# but a new CVE in a base image or a Debian package changes no file here, so
+# without this it first shows up as a red Build on an unrelated pull
+# request. A finding here fails this run, on its own.
+on:
+  schedule:
+    # Mondays 06:17 UTC: weekly, and off the hour, when scheduled runs queue.
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Each run's result is the point, so a later run queues, never cancels.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # build-push-action uploads a build record artifact per build, read by
+  # nothing here.
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
+  # The same scanner, pinned by digest, as the CI workflow's TRIVY_IMAGE.
+  # Bump the two together.
+  TRIVY_IMAGE: "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
+
+jobs:
+  scan:
+    name: Scan image
+    runs-on: ubuntu-latest
+    # The CI Build job's slowest healthy run is 84s for both images; this
+    # builds one, uncached, and fetches the trivy DB fresh. 10 is ample.
+    timeout-minutes: 10
+    strategy:
+      # One image's finding must not hide the other's result.
+      fail-fast: false
+      matrix:
+        component: [backend, frontend]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The same build as the CI Build job. No layer cache: the base image
+      # tag and the package upgrades resolve to what is current today.
+      - name: Build + load the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./${{ matrix.component }}
+          push: false
+          load: true
+          tags: pigify-${{ matrix.component }}:scan
+
+      # The same gate and invocation as the CI Build job's scans. No DB
+      # cache: a weekly run fetches the current DB, which is what it is for.
+      - name: Scan the image (trivy)
+        env:
+          COMPONENT: ${{ matrix.component }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy-cache"
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --group-add "$(stat -c %g /var/run/docker.sock)" \
+            --volume /var/run/docker.sock:/var/run/docker.sock \
+            --volume "$RUNNER_TEMP/trivy-cache:/trivy-cache" \
+            "$TRIVY_IMAGE" image --cache-dir /trivy-cache \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --no-progress "pigify-$COMPONENT:scan"
