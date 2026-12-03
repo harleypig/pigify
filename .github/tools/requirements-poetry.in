@@ -1,3 +1,3 @@
 # Poetry for the CI Pre-commit job. Compiled with hashes into
 # requirements-poetry.txt, which CI installs with --require-hashes.
-poetry==2.4.1
+poetry==2.5.2
