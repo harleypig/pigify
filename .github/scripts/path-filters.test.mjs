@@ -17,7 +17,19 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
 const require = createRequire(new URL('../../frontend/package.json', import.meta.url))
-const picomatch = require('picomatch')
+
+let picomatch
+try {
+  picomatch = require('picomatch')
+} catch (err) {
+  if (err.code !== 'MODULE_NOT_FOUND') throw err
+
+  console.error(
+    'path-filters.test.mjs: picomatch is not installed in frontend/node_modules.\n' +
+      'Run `npm ci` in frontend/ (a fresh worktree has none), then run this again.',
+  )
+  process.exit(1)
+}
 
 const cases = {
   build: [
