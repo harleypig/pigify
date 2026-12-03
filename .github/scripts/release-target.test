@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Tests for release-target: each case makes a throwaway repository holding
+# the given tags, runs the script there for one pushed tag, and compares
+# what it wrote to $GITHUB_OUTPUT. Run from anywhere; exits non-zero when
+# any case fails.
+
+set -euo pipefail
+
+# Under a git hook GIT_DIR and its siblings name the repository being
+# committed to, and would send every git call below there; clear them so
+# the throwaway repositories are the ones used.
+while read -r var; do
+  unset "$var"
+done < <(git rev-parse --local-env-vars)
+
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+failures=0
+
+#-----------------------------------------------------------------------------
+# check NAME PUSHED_TAG EXPECTED_OUTPUT [EXISTING_TAG...]
+# The pushed tag is created along with the existing ones. EXPECTED_OUTPUT is
+# the $GITHUB_OUTPUT line, or `error` when the script must exit non-zero.
+check() {
+  local name=$1 tag=$2 expected=$3 repo got rc=0 commit t
+  shift 3
+
+  repo=$(mktemp -d "$work/repo.XXXXXX")
+  git -C "$repo" init -q
+  commit=$(git -C "$repo" -c user.name=test -c user.email=test@example.invalid \
+    commit-tree "$(git -C "$repo" hash-object -t tree -w /dev/null)" -m test)
+
+  for t in "$tag" "$@"; do
+    git -C "$repo" tag "$t" "$commit"
+  done
+
+  : > "$work/out"
+
+  (cd "$repo" && env -i PATH="$PATH" GITHUB_OUTPUT="$work/out" TAG="$tag" \
+    "$here/release-target") > "$work/stdout" 2>&1 || rc=$?
+
+  if ((rc != 0)); then
+    got=error
+
+  else
+    got=$(tr '\n' ' ' < "$work/out" | sed 's/ $//')
+  fi
+
+  if [[ $got == "$expected" ]]; then
+    echo "ok   $name"
+
+  else
+    echo "FAIL $name"
+    echo "     expected: $expected"
+    echo "     got:      $got"
+    ((++failures))
+  fi
+}
+
+#-----------------------------------------------------------------------------
+check "first tag of a stream moves :latest" \
+  backend/v0.1.0 "latest=true"
+
+check "v0.10.0 is newer than v0.9.0" \
+  backend/v0.10.0 "latest=true" backend/v0.9.0
+
+check "an older hotfix leaves :latest" \
+  backend/v0.3.1 "latest=false" backend/v0.3.0 backend/v0.4.0
+
+check "the other component's tags do not count" \
+  frontend/v0.2.0 "latest=true" backend/v9.0.0
+
+check "an rc does not hold back its own final" \
+  backend/v0.6.0 "latest=true" backend/v0.6.0-rc1 backend/v0.5.0
+
+check "a malformed pushed tag fails: letters" \
+  backend/vtest "error"
+
+check "a malformed pushed tag fails: doubled v" \
+  backend/vv0.5.0 "error"
+
+check "a malformed pushed tag fails: one number" \
+  backend/v1 "error"
+
+check "a malformed pushed tag fails: unknown component" \
+  docs/v1.0.0 "error"
+
+check "a malformed tag already in the list is ignored" \
+  backend/v0.5.0 "latest=true" backend/vtest backend/v1 backend/vv0.5.0 \
+  backend/v0.4.0
+
+((failures == 0)) || {
+  echo "$failures case(s) failed"
+  exit 1
+}

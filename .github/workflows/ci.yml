@@ -583,24 +583,16 @@ jobs:
 
       # A queued release can run after a newer tag's, since the queue's order
       # is not guaranteed, so :latest moves only for the component's newest
-      # tag. versionsort.suffix sorts a pre-release before its release. The
-      # checkout above runs once the job leaves the queue, so it sees every
-      # tag pushed before then.
+      # tag. The checkout above runs once the job leaves the queue, so it sees
+      # every tag pushed before then. release-target, tested by
+      # release-target.test beside it, fails the job for a tag that is not
+      # version-shaped and leaves such tags out of the newest.
       - name: Resolve release target from the tag
         id: rel
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          newest=$(git -c versionsort.suffix=- tag --list "${TAG%%/*}/v*" \
-            --sort=-v:refname | head -n 1)
-
-          if [ "$newest" = "$TAG" ]; then
-            echo "latest=true" >> "$GITHUB_OUTPUT"
-
-          else
-            echo "latest=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=:latest not moved::$TAG is older than $newest, so this release pushes its version tag only."
-          fi
+          .github/scripts/release-target
 
           case "$TAG" in
             backend/v*)
