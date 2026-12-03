@@ -157,6 +157,9 @@ jobs:
           # patterns, which is what lets a `!` line exclude. So each path is
           # its own filter, and the scope step ORs them.
           predicate-quantifier: every
+          # Each filter's must-catch and may-skip cases are recorded, and
+          # re-run by pre-commit on any change here, in
+          # .github/scripts/path-filters.test.mjs. Edit them with the filter.
           filters: |
             backend:
               - 'backend/**'
@@ -292,6 +295,9 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         continue-on-error: true
         with:
+          # Each filter's must-catch and may-skip cases are recorded, and
+          # re-run by pre-commit on any change here, in
+          # .github/scripts/path-filters.test.mjs. Edit them with the filter.
           filters: |
             src:
               - 'backend/**'
@@ -385,6 +391,9 @@ jobs:
           # `every`, as in the Build job: each path is its own filter, and
           # any match but `all` means a change.
           predicate-quantifier: every
+          # Each filter's must-catch and may-skip cases are recorded, and
+          # re-run by pre-commit on any change here, in
+          # .github/scripts/path-filters.test.mjs. Edit them with the filter.
           filters: |
             backend:
               - 'backend/**'
