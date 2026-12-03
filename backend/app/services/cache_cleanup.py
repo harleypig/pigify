@@ -11,13 +11,12 @@ must not stop the loop or block the rest of the app.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import logging
 
 from app.db.bootstrap import known_user_ids
 from app.db.repositories import enrichment_cache as cache_repo
 from app.db.session import user_session_scope
+from app.services.periodic import PeriodicTask
 
 log = logging.getLogger(__name__)
 
@@ -25,8 +24,6 @@ log = logging.getLogger(__name__)
 # hours-to-days, so daily sweeping keeps the table small without doing
 # wasted work.
 DEFAULT_INTERVAL_SECONDS = 24 * 60 * 60
-
-_task: asyncio.Task | None = None
 
 
 async def purge_user(spotify_id: str) -> int:
@@ -63,41 +60,23 @@ async def purge_all_users() -> int:
     return total
 
 
-async def _loop(interval_seconds: int) -> None:
-    # Initial sweep happens immediately so a long-running deployment
-    # gets a clean slate on every restart.
-    while True:
-        try:
-            await purge_all_users()
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            log.exception("cache cleanup: unexpected error in periodic sweep")
-        try:
-            await asyncio.sleep(interval_seconds)
-        except asyncio.CancelledError:
-            raise
+# The first sweep runs as soon as the task starts, so a long-running
+# deployment gets a clean slate on every restart.
+_periodic = PeriodicTask(
+    "enrichment-cache-cleanup",
+    purge_all_users,
+    log,
+    "cache cleanup: unexpected error in periodic sweep",
+)
 
 
 def start_periodic_cleanup(
     interval_seconds: int = DEFAULT_INTERVAL_SECONDS,
 ) -> None:
     """Schedule the periodic cleanup task. Idempotent."""
-    global _task
-    if _task is not None and not _task.done():
-        return
-    _task = asyncio.create_task(
-        _loop(interval_seconds), name="enrichment-cache-cleanup"
-    )
+    _periodic.start(interval_seconds)
 
 
 async def stop_periodic_cleanup() -> None:
     """Cancel the periodic cleanup task, if running."""
-    global _task
-    task = _task
-    _task = None
-    if task is None or task.done():
-        return
-    task.cancel()
-    with contextlib.suppress(asyncio.CancelledError, Exception):
-        await task
+    await _periodic.stop()

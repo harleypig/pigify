@@ -55,7 +55,10 @@ class ClearFinishedInviteTokensMigrationTest(unittest.TestCase):
             "updated_at": now,
             **fields,
         }
-        invites = sa.table("invites", *(sa.column(name) for name in row))
+        # Reflected, so the datetimes are bound through the schema's DATETIME
+        # type as the app binds them, not through sqlite3's deprecated
+        # default adapter.
+        invites = sa.Table("invites", sa.MetaData(), autoload_with=self.engine)
         with self.engine.begin() as conn:
             conn.execute(invites.insert().values(**row))
 

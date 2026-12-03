@@ -165,6 +165,67 @@ class RedeemKeepsTokenServerSideTests(IsolatedDBTestCase):
         self.assertIsNone(await _stored_token("real"))
 
 
+class RotatedTokenReachesEveryLiveInviteTests(IsolatedDBTestCase):
+    """#135 - every invite for the demo account holds the same refresh token,
+    so a rotation seen by one must reach the others that are still live."""
+
+    async def _seed_siblings(self) -> None:
+        now = datetime.now(UTC)
+        await _seed("unused-sibling", kind="real", refresh_token=_TOKEN)
+        await _seed("live-sibling", kind="real", refresh_token=_TOKEN)
+        await _set("live-sibling", activated_at=now - timedelta(minutes=10))
+        # Finished but not yet swept: it must not be handed the new token.
+        await _seed("over-sibling", kind="real", refresh_token=_TOKEN, ttl_seconds=60)
+        await _set("over-sibling", activated_at=now - timedelta(hours=1))
+        await _seed("other-account", kind="real", refresh_token="other-token")
+
+    async def _assert_siblings(self) -> None:
+        self.assertEqual(await _stored_token("unused-sibling"), "rotated")
+        self.assertEqual(await _stored_token("live-sibling"), "rotated")
+        self.assertEqual(await _stored_token("over-sibling"), _TOKEN)
+        self.assertEqual(await _stored_token("other-account"), "other-token")
+
+    async def test_refresh_rotation_reaches_every_live_invite(self) -> None:
+        invite_id = await _seed("refresher", kind="real", refresh_token=_TOKEN)
+        await _set("refresher", activated_at=datetime.now(UTC))
+        await self._seed_siblings()
+        refresh = AsyncMock(
+            return_value={
+                "access_token": "a2",
+                "expires_in": 3600,
+                "refresh_token": "rotated",
+            }
+        )
+
+        with patch.object(invites_svc, "SpotifyService", _spotify(refresh)):
+            token_data = await invites_svc.refresh_invite_access_token(invite_id)
+
+        assert token_data is not None
+        self.assertNotIn("refresh_token", token_data)
+        self.assertEqual(await _stored_token("refresher"), "rotated")
+        await self._assert_siblings()
+
+    async def test_redeem_rotation_reaches_every_live_invite(self) -> None:
+        await _seed("redeemed", kind="real", refresh_token=_TOKEN)
+        await self._seed_siblings()
+        refresh = AsyncMock(
+            return_value={
+                "access_token": "a1",
+                "expires_in": 3600,
+                "refresh_token": "rotated",
+            }
+        )
+
+        with (
+            patch.object(invites_svc, "SpotifyService", _spotify(refresh)),
+            patch.object(invites_svc, "provision_user", AsyncMock(return_value=3)),
+        ):
+            await invites_svc.redeem_invite(_Req(), "redeemed")  # type: ignore[arg-type]
+
+        self.assertEqual(await _stored_token("redeemed"), "rotated")
+        await self._assert_siblings()
+
+
 class RevokeClearsTokenTests(IsolatedDBTestCase):
     async def test_repo_revoke_clears_token(self) -> None:
         await _seed("r1", kind="real", refresh_token=_TOKEN)
@@ -277,7 +338,7 @@ class PeriodicSweepTests(IsolatedDBTestCase):
             finally:
                 await invite_cleanup.stop_periodic_cleanup()
 
-        self.assertIsNone(invite_cleanup._task)
+        self.assertIsNone(invite_cleanup._periodic.task)
 
     async def test_failed_sweep_does_not_end_the_loop(self) -> None:
         calls = 0

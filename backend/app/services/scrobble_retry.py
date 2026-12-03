@@ -19,8 +19,6 @@ loop or block the rest of the app.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import logging
 
 from app.config import settings
@@ -29,10 +27,9 @@ from app.db.repositories import scrobble_queue as queue_repo
 from app.db.session import user_session_scope
 from app.services import scrobbler
 from app.services.connections import get_lastfm_credentials
+from app.services.periodic import PeriodicTask
 
 log = logging.getLogger(__name__)
-
-_task: asyncio.Task | None = None
 
 
 async def retry_user(spotify_id: str) -> int:
@@ -90,25 +87,18 @@ async def retry_all_users() -> int:
     return total
 
 
-async def _loop(interval_seconds: int) -> None:
-    while True:
-        try:
-            await retry_all_users()
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            log.exception("scrobble retry: unexpected error in periodic sweep")
-        try:
-            await asyncio.sleep(interval_seconds)
-        except asyncio.CancelledError:
-            raise
+_periodic = PeriodicTask(
+    "scrobble-queue-retry",
+    retry_all_users,
+    log,
+    "scrobble retry: unexpected error in periodic sweep",
+)
 
 
 def start_periodic_retry(
     interval_seconds: int | None = None,
 ) -> None:
     """Schedule the periodic retry task. Idempotent. No-op when disabled."""
-    global _task
     seconds = (
         interval_seconds
         if interval_seconds is not None
@@ -116,18 +106,9 @@ def start_periodic_retry(
     )
     if seconds <= 0:
         return
-    if _task is not None and not _task.done():
-        return
-    _task = asyncio.create_task(_loop(seconds), name="scrobble-queue-retry")
+    _periodic.start(seconds)
 
 
 async def stop_periodic_retry() -> None:
     """Cancel the periodic retry task, if running."""
-    global _task
-    task = _task
-    _task = None
-    if task is None or task.done():
-        return
-    task.cancel()
-    with contextlib.suppress(asyncio.CancelledError, Exception):
-        await task
+    await _periodic.stop()

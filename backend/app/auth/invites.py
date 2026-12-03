@@ -53,11 +53,6 @@ def generate_code() -> str:
     return secrets.token_urlsafe(24)
 
 
-def _as_utc(dt: datetime) -> datetime:
-    """Normalise a stored datetime to UTC-aware (SQLite returns it naive)."""
-    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
-
-
 async def create_invite(
     *,
     kind: str,
@@ -103,9 +98,9 @@ async def redeem_invite(request: Request, code: str) -> None:
             raise InviteError("This demo link is invalid.")
         if invite.activated_at is not None:
             raise InviteError("This demo link has already been used.")
-        if invite.redeem_by is not None and datetime.now(UTC) > _as_utc(
-            invite.redeem_by
-        ):
+        # Neither revoked nor used, so this is the redeem-window half of the
+        # cleanup rule — one predicate, so both agree at the deadline.
+        if invites_repo.is_finished(invite, datetime.now(UTC)):
             invite.refresh_token = None
             await session.commit()
             raise InviteError("This demo link has expired.")
@@ -160,9 +155,9 @@ async def redeem_invite(request: Request, code: str) -> None:
     #    server-side rather than losing it.
     async with system_session_scope() as session:
         await invites_repo.mark_activated(session, invite_id)
-        if rotated_token:
+        if rotated_token and refresh_token:
             await invites_repo.replace_refresh_token(
-                session, invite_id, rotated_token, datetime.now(UTC)
+                session, invite_id, refresh_token, rotated_token, datetime.now(UTC)
             )
         await session.commit()
 
@@ -171,9 +166,10 @@ async def refresh_invite_access_token(invite_id: int) -> dict | None:
     """Mint a Spotify access token for a demo session from the invite row.
 
     Returns Spotify's token response without any ``refresh_token`` in it (a
-    rotated one is stored on the invite instead), or ``None`` once the
-    invite is finished or holds no token — clearing a finished invite's
-    token on the way. Raises whatever the Spotify refresh raises.
+    rotated one is stored on every live invite that held the old one), or
+    ``None`` once the invite is finished or holds no token — clearing a
+    finished invite's token on the way. Raises whatever the Spotify refresh
+    raises.
     """
     async with system_session_scope() as session:
         invite = await invites_repo.get(session, invite_id)
@@ -190,7 +186,7 @@ async def refresh_invite_access_token(invite_id: int) -> dict | None:
     if rotated_token:
         async with system_session_scope() as session:
             await invites_repo.replace_refresh_token(
-                session, invite_id, rotated_token, datetime.now(UTC)
+                session, invite_id, refresh_token, rotated_token, datetime.now(UTC)
             )
             await session.commit()
     return token_data

@@ -283,6 +283,44 @@ class IntegrationsApiTest(unittest.TestCase):
         self.assertNotIn("lastfm", body["connections"])
         self.assertNotIn("lastfm", body)
 
+    def test_combined_detail_lastfm_error_hides_exception_text(self) -> None:
+        """#135 - a failed Last.fm lookup inside the 200 track-detail body
+        carries fixed text; the upstream error reaches only the log."""
+        track = {
+            "id": "tid",
+            "name": "Song",
+            "artists": [{"name": "Artist"}],
+            "album": {"name": "Album"},
+            "external_ids": {},
+            "external_urls": {},
+        }
+
+        with (
+            patch.object(
+                integ_mod, "get_connection", AsyncMock(return_value=_conn("public"))
+            ),
+            patch.object(
+                integ_mod.SpotifyService, "get_track", AsyncMock(return_value=track)
+            ),
+            patch.object(
+                integ_mod.lastfm,
+                "get_track_info",
+                AsyncMock(side_effect=LastFMError(_LEAK)),
+            ),
+            patch.object(
+                integ_mod.lastfm, "get_similar_tracks", AsyncMock(return_value=[])
+            ),
+            self.assertLogs("app.api.integrations", level="ERROR") as logs,
+        ):
+            client = self._client()
+            client.post("/__test__/session", json={"access_token": "tok"})
+            resp = client.get("/api/integrations/track-detail/tid?sections=lastfm")
+
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json()["lastfm"]["error"], "Last.fm request failed")
+        self.assertNotIn(_LEAK, resp.text)
+        self.assertIn(_LEAK, "\n".join(logs.output))
+
     def test_combined_detail_sections_param_scopes_response(self) -> None:
         """`sections=base` returns only the header + connections and touches no
         provider; requesting one provider returns just that section — so the UI

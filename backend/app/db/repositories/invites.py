@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.system import Invite
@@ -86,12 +86,29 @@ def is_finished(invite: Invite, now: datetime) -> bool:
 
 
 async def replace_refresh_token(
-    session: AsyncSession, invite_id: int, refresh_token: str, now: datetime
+    session: AsyncSession,
+    invite_id: int,
+    old_token: str,
+    new_token: str,
+    now: datetime,
 ) -> None:
-    """Store a rotated refresh token, unless the invite has finished since."""
-    invite = await get(session, invite_id)
-    if invite is not None and not is_finished(invite, now):
-        invite.refresh_token = refresh_token
+    """Store a rotated refresh token on every live invite that held the old one.
+
+    Every invite minted for the demo account holds the same token, so the
+    rotation goes to the invite that refreshed and to each other invite still
+    holding `old_token`. A finished invite is skipped; its token is cleared by
+    the sweep instead.
+    """
+    holders = (
+        await session.execute(
+            select(Invite).where(
+                or_(Invite.id == invite_id, Invite.refresh_token == old_token)
+            )
+        )
+    ).scalars()
+    for invite in holders:
+        if not is_finished(invite, now):
+            invite.refresh_token = new_token
 
 
 async def clear_finished_tokens(session: AsyncSession, now: datetime) -> int:

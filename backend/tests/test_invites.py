@@ -95,6 +95,24 @@ class RedeemTests(IsolatedDBTestCase):
         ):
             await invites_svc.redeem_invite(_Req(), "old")  # type: ignore[arg-type]
 
+    async def test_redeem_at_exact_deadline_raises(self) -> None:
+        """#135 - at `redeem_by` itself the cleanup rule already counts the
+        invite finished, so redeem must refuse it too."""
+        deadline = datetime.now(UTC).replace(microsecond=0) + timedelta(hours=1)
+
+        class _AtDeadline(datetime):
+            @classmethod
+            def now(cls, tz=None):  # type: ignore[override]
+                return deadline
+
+        await _seed("edge", kind="placeholder", redeem_by=deadline)
+        with (
+            patch.object(invites_svc, "datetime", _AtDeadline),
+            patch.object(invites_svc, "provision_user", AsyncMock(return_value=1)),
+            self.assertRaisesRegex(invites_svc.InviteError, "expired"),
+        ):
+            await invites_svc.redeem_invite(_Req(), "edge")  # type: ignore[arg-type]
+
 
 class CreateRevokeTests(IsolatedDBTestCase):
     async def test_create_invite_returns_code(self) -> None:
@@ -118,7 +136,7 @@ class CreateRevokeTests(IsolatedDBTestCase):
             self.assertEqual(got.ttl_seconds, 50)
             # redeem_by is ~100s out (defaults would be a week). SQLite
             # returns it naive, so normalise before subtracting.
-            redeem_by = invites_svc._as_utc(got.redeem_by)
+            redeem_by = invites_repo._as_utc(got.redeem_by)
             delta = (redeem_by - before).total_seconds()
             self.assertGreater(delta, 90)
             self.assertLess(delta, 200)
