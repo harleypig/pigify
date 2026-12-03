@@ -11,10 +11,13 @@
     "prebuild": "node scripts/generate-changelog.mjs && node scripts/generate-themes.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "pretypecheck": "node scripts/generate-changelog.mjs",
     "typecheck": "tsc --noEmit",
     "check": "biome check .",
     "format": "biome check --write .",
+    "pretest": "node scripts/generate-changelog.mjs",
     "test": "vitest run",
+    "pretest:watch": "node scripts/generate-changelog.mjs",
     "test:watch": "vitest"
   },
   "dependencies": {
