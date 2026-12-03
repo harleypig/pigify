@@ -8,25 +8,25 @@
 _label: Light
 
 # ---- Surfaces (white panels FLOAT on a cool blue-grey deck) ----
-bg: "#e7ecf6"            # app deck — faint cool blue-grey, darker than panels
-surface: "#ffffff"       # panel / deck face — clean white
-surface-deep: "#dce3f1"  # recessed inset — clear cool grey-blue
+bg: "#e7ecf6" # app deck — faint cool blue-grey, darker than panels
+surface: "#ffffff" # panel / deck face — clean white
+surface-deep: "#dce3f1" # recessed inset — clear cool grey-blue
 surface-raised: "#ffffff" # raised header / rail
-navy: "#e4eaf7"          # structural tint — pale schematic blue
-edge: "#bccbe6"          # structural border — crisp blue hairline
-line: "rgba(20, 27, 58, 0.1)"   # hairline divider (drawn on light)
+navy: "#e4eaf7" # structural tint — pale schematic blue
+edge: "#bccbe6" # structural border — crisp blue hairline
+line: "rgba(20, 27, 58, 0.1)" # hairline divider (drawn on light)
 hover: "rgba(20, 27, 58, 0.045)" # row / control hover fill
 
 # ---- Text (printed schematic ink) ----
-ink: "#141d38"           # primary text — deep ink-navy
-ink-dim: "#586882"       # muted captions
-ink-bright: "#0a1633"    # emphasised text — near-black navy
+ink: "#141d38" # primary text — deep ink-navy
+ink-dim: "#586882" # muted captions
+ink-bright: "#0a1633" # emphasised text — near-black navy
 
 # ---- Accents (vivid print-blue; holds its day-glo on white) ----
 accent: "#2861ff"
 accent-bright: "#5a84ff"
 accent-rgb: "40, 97, 255"
-red: "#e01433"           # clean signal red
+red: "#e01433" # clean signal red
 red-bright: "#ff3a55"
 red-rgb: "224, 20, 51"
 
@@ -35,7 +35,7 @@ red-rgb: "224, 20, 51"
 #      panels lifting gently off the deck instead of sitting in a dark halo) ----
 shadow-rgb: "100, 116, 148"
 overlay-rgb: "20, 27, 58"
-on-accent: "#ffffff"  # text/highlight on a solid accent or red fill (white both themes)
+on-accent: "#ffffff" # text/highlight on a solid accent or red fill (white both themes)
 
 # ---- Code / JSON syntax (saturated, readable on a light raw view) ----
 code-key: "#2f5bd0"

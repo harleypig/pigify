@@ -1,28 +1,36 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Track } from "../services/api";
 
 // TrackList loads its data through apiService and composes HeartButton, which
-// also reaches for apiService.checkFavorites. Mock the whole API module so no
-// network client is loaded and every call resolves deterministically.
+// also reaches for apiService.checkFavorites. Mock apiService so no request is
+// made and every call resolves deterministically; the pure rateLimitMessage
+// helper stays real, since the hydrate warning is built from it.
 const getSortFields = vi.fn();
 const listSortPresets = vi.fn();
 const getAllPlaylistTracks = vi.fn();
 const checkFavorites = vi.fn();
 const getUndoStatus = vi.fn();
 const getPlaylist = vi.fn();
-vi.mock("../services/api", () => ({
-  apiService: {
-    getSortFields: (...a: unknown[]) => getSortFields(...a),
-    listSortPresets: (...a: unknown[]) => listSortPresets(...a),
-    getAllPlaylistTracks: (...a: unknown[]) => getAllPlaylistTracks(...a),
-    checkFavorites: (...a: unknown[]) => checkFavorites(...a),
-    getUndoStatus: (...a: unknown[]) => getUndoStatus(...a),
-    getPlaylist: (...a: unknown[]) => getPlaylist(...a),
-  },
-}));
+const hydrateTracks = vi.fn();
+vi.mock("../services/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../services/api")>();
+  return {
+    rateLimitMessage: actual.rateLimitMessage,
+    apiService: {
+      getSortFields: (...a: unknown[]) => getSortFields(...a),
+      listSortPresets: (...a: unknown[]) => listSortPresets(...a),
+      getAllPlaylistTracks: (...a: unknown[]) => getAllPlaylistTracks(...a),
+      checkFavorites: (...a: unknown[]) => checkFavorites(...a),
+      getUndoStatus: (...a: unknown[]) => getUndoStatus(...a),
+      getPlaylist: (...a: unknown[]) => getPlaylist(...a),
+      hydrateTracks: (...a: unknown[]) => hydrateTracks(...a),
+    },
+  };
+});
 
 import TrackList from "./TrackList";
 
@@ -230,5 +238,92 @@ describe("TrackList", () => {
 
     expect(onTrackFocus).toHaveBeenCalledWith("id1");
     expect(onTrackSelect).not.toHaveBeenCalled();
+  });
+
+  describe("hydrate failures", () => {
+    // The default sort key (added_at) is declared Last.fm-backed here so the
+    // first render needs hydration, without driving the sort editor.
+    beforeEach(() => {
+      getSortFields.mockResolvedValue({
+        fields: [
+          {
+            key: "added_at",
+            label: "Date added",
+            type: "date",
+            source: "lastfm",
+            requires_hydration: true,
+            group: "Basic",
+            default: true,
+          },
+        ],
+      });
+      getAllPlaylistTracks.mockResolvedValue(TRACKS);
+    });
+
+    function httpError(
+      status: number,
+      data: unknown,
+      headers: Record<string, string> = {},
+    ): AxiosError {
+      const config = { headers: new AxiosHeaders() };
+      return new AxiosError("Request failed", "ERR_BAD_REQUEST", config, null, {
+        status,
+        statusText: "",
+        data,
+        headers,
+        config,
+      });
+    }
+
+    async function openSortMenu(): Promise<void> {
+      await screen.findByRole("button", { name: "Song One" });
+      await userEvent.click(screen.getByTitle("Sort tracks"));
+    }
+
+    it("shows the server's message when hydrate is rate limited", async () => {
+      hydrateTracks.mockRejectedValue(
+        httpError(
+          429,
+          { detail: "Too many requests; try again in 30 seconds." },
+          { "retry-after": "30" },
+        ),
+      );
+
+      render(<TrackList playlistId="pl1" onTrackSelect={vi.fn()} />);
+      await openSortMenu();
+
+      expect(
+        await screen.findByText(
+          /Failed to fetch extra data for sort: Too many requests; try again in 30 seconds\./,
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("gives a plain retry hint for a 429 with no Retry-After", async () => {
+      hydrateTracks.mockRejectedValue(httpError(429, {}));
+
+      render(<TrackList playlistId="pl1" onTrackSelect={vi.fn()} />);
+      await openSortMenu();
+
+      expect(
+        await screen.findByText(
+          /Failed to fetch extra data for sort: Too many requests\. Try again in a moment\./,
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps the generic warning for a failure that is not a 429", async () => {
+      hydrateTracks.mockRejectedValue(httpError(500, { detail: "boom" }));
+
+      render(<TrackList playlistId="pl1" onTrackSelect={vi.fn()} />);
+      await openSortMenu();
+
+      const warning = await screen.findByText(
+        /Failed to fetch extra data for sort/,
+      );
+      expect(warning).toHaveTextContent(
+        /^⚠ Failed to fetch extra data for sort$/,
+      );
+    });
   });
 });

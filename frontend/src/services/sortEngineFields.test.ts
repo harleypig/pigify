@@ -113,18 +113,21 @@ describe("getSortValue — lastfm source", () => {
     ["lastfm_playcount", "playcount", 500],
     ["lastfm_listeners", "listeners", 300],
     ["lastfm_user_playcount", "user_playcount", 12],
-  ] as const)("maps the %s field key to the lastfm hydration value", (fieldKey, _hydrationKey, value) => {
-    const hydration: SortableHydration = {
-      audio_features: {},
-      lastfm: {
-        t1: { playcount: 500, listeners: 300, user_playcount: 12 },
-      },
-    };
+  ] as const)(
+    "maps the %s field key to the lastfm hydration value",
+    (fieldKey, _hydrationKey, value) => {
+      const hydration: SortableHydration = {
+        audio_features: {},
+        lastfm: {
+          t1: { playcount: 500, listeners: 300, user_playcount: 12 },
+        },
+      };
 
-    expect(getSortValue(field(fieldKey, "lastfm"), track(), hydration)).toBe(
-      value,
-    );
-  });
+      expect(getSortValue(field(fieldKey, "lastfm"), track(), hydration)).toBe(
+        value,
+      );
+    },
+  );
 
   it("returns undefined for an unknown lastfm key", () => {
     const hydration: SortableHydration = {
