@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Print one scanner's pinned image, by its stage name in the Dockerfile
 # beside this script: `image trivy` prints the trivy image reference.
-# Fails, naming the scanner, when the Dockerfile has no such stage.
+# Fails, naming the scanner, when the Dockerfile has no such stage or the
+# stage's image is not pinned by digest.
 
 set -euo pipefail
 
@@ -13,6 +14,13 @@ image=$(awk -v name="$name" \
 
 if [[ -z $image ]]; then
   echo "::error::No scanner image named '$name' in the scanners Dockerfile." >&2
+  exit 1
+fi
+
+# A reference without a digest floats with whatever its tag points at, so a
+# hand edit that drops the digest must fail rather than run unpinned.
+if [[ ! $image =~ @sha256:[0-9a-f]{64}$ ]]; then
+  echo "::error::The '$name' scanner image ($image) is not pinned by digest in the scanners Dockerfile; its reference needs @sha256:<digest>." >&2
   exit 1
 fi
 

@@ -66,15 +66,15 @@ repos:
         entry: hadolint/hadolint:v2.14.0-alpine@sha256:7aba693c1442eb31c0b015c129697cb3b6cb7da589d85c7562f9deb435a6657c hadolint
         files: (^|/)Dockerfile(\..+)?$
 
-      # The CI scope and release-target scripts' tests, and the CI path
-      # filters' must-catch and may-skip cases, read out of the workflow and
-      # matched the way the filter action matches them. Needs `npm ci` in
-      # frontend/.
+      # The CI scope, release-target and scanner-image scripts' tests, and
+      # the CI path filters' must-catch and may-skip cases, read out of the
+      # workflow and matched the way the filter action matches them. Needs
+      # `npm ci` in frontend/.
       - id: ci-scripts-test
         name: CI scripts and path-filter cases
-        entry: bash -c '.github/scripts/scan-scope.test && .github/scripts/release-target.test && node .github/scripts/path-filters.test.mjs'
+        entry: bash -c '.github/scripts/scan-scope.test && .github/scripts/release-target.test && .github/scanners/image.test && node .github/scripts/path-filters.test.mjs'
         language: system
-        files: ^\.github/(workflows/ci\.yml|scripts/)
+        files: ^\.github/(workflows/ci\.yml|scripts/|scanners/)
         pass_filenames: false
 
       - id: ruff-check
