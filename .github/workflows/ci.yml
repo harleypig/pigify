@@ -107,7 +107,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: read  # paths-filter lists a PR's changed files through the API
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -169,12 +169,12 @@ jobs:
       - name: Scan backend image (trivy)
         if: ${{ steps.changes.outputs.backend == 'true' || steps.changes.outputs.workflow == 'true' }}
         run: |
-          mkdir -p "${{ runner.temp }}/trivy-cache"
+          mkdir -p "$RUNNER_TEMP/trivy-cache"
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             --group-add "$(stat -c %g /var/run/docker.sock)" \
             --volume /var/run/docker.sock:/var/run/docker.sock \
-            --volume "${{ runner.temp }}/trivy-cache:/trivy-cache" \
+            --volume "$RUNNER_TEMP/trivy-cache:/trivy-cache" \
             "$TRIVY_IMAGE" image --cache-dir /trivy-cache \
             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
             --no-progress pigify-backend:ci
@@ -191,12 +191,12 @@ jobs:
       - name: Scan frontend image (trivy)
         if: ${{ steps.changes.outputs.frontend == 'true' || steps.changes.outputs.workflow == 'true' }}
         run: |
-          mkdir -p "${{ runner.temp }}/trivy-cache"
+          mkdir -p "$RUNNER_TEMP/trivy-cache"
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             --group-add "$(stat -c %g /var/run/docker.sock)" \
             --volume /var/run/docker.sock:/var/run/docker.sock \
-            --volume "${{ runner.temp }}/trivy-cache:/trivy-cache" \
+            --volume "$RUNNER_TEMP/trivy-cache:/trivy-cache" \
             "$TRIVY_IMAGE" image --cache-dir /trivy-cache \
             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
             --no-progress pigify-frontend:ci
@@ -230,7 +230,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: read  # paths-filter lists a PR's changed files through the API
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -295,7 +295,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: read  # paths-filter lists a PR's changed files through the API
     env:
       # The compose file lives under docker/; this lets the bare
       # `docker compose` calls below find it without -f (CI has no .env).
@@ -421,7 +421,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      packages: write
+      packages: write  # pushes the scanned image to ghcr.io
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
