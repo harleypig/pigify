@@ -583,10 +583,11 @@ jobs:
 
       # A queued release can run after a newer tag's, since the queue's order
       # is not guaranteed, so :latest moves only for the component's newest
-      # tag. The checkout above runs once the job leaves the queue, so it sees
-      # every tag pushed before then. release-target, tested by
-      # release-target.test beside it, fails the job for a tag that is not
-      # version-shaped and leaves such tags out of the newest.
+      # final release, and never for a pre-release. The checkout above runs
+      # once the job leaves the queue, so it sees every tag pushed before
+      # then. release-target, tested by release-target.test beside it, also
+      # fails the job for a tag that is not version-shaped and leaves such
+      # tags out of the newest.
       - name: Resolve release target from the tag
         id: rel
         env:

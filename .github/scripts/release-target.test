@@ -72,6 +72,12 @@ check "an older hotfix leaves :latest" \
 check "the other component's tags do not count" \
   frontend/v0.2.0 "latest=true" backend/v9.0.0
 
+check "an rc never moves :latest, even as the newest tag" \
+  backend/v0.5.0-rc1 "latest=false" backend/v0.4.0
+
+check "a final moves :latest while a newer rc exists" \
+  backend/v0.5.1 "latest=true" backend/v0.5.0 backend/v0.6.0-rc1
+
 check "an rc does not hold back its own final" \
   backend/v0.6.0 "latest=true" backend/v0.6.0-rc1 backend/v0.5.0
 

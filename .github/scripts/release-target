@@ -6,11 +6,13 @@
 # fails the job, because the release would publish an image under a version
 # nobody meant.
 #
-# :latest moves only for the component's newest tag. The newest is found
-# among the component's version-shaped tags only: a malformed tag sorts
+# :latest moves only for a final release that is its component's newest
+# final release. A pre-release never moves it. The newest is found among
+# the component's final, version-shaped tags only: a malformed tag sorts
 # above every version under git's version sort (letters sort after digits),
 # and the tag ruleset blocks deleting it, so letting one in would stop
-# :latest moving for good.
+# :latest moving for good; and a pre-release left in would hold :latest back
+# from a final release of a lower version.
 #
 # Inputs, from the environment:
 #   TAG  the pushed tag (github.ref_name)
@@ -31,19 +33,24 @@ fi
 
 component=${BASH_REMATCH[1]}
 
-#-----------------------------------------------------------------------------
-version_re="^$component/v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?\$"
+if [[ -n ${BASH_REMATCH[2]} ]]; then
+  echo "latest=false" >> "$GITHUB_OUTPUT"
+  echo "::notice title=:latest not moved::$TAG is a pre-release, so this release pushes its version tag only."
+  exit 0
+fi
 
-# versionsort.suffix sorts a pre-release below its own release.
-newest=$(git -c versionsort.suffix=- tag --list "$component/v*" \
-  --sort=-v:refname | grep -m 1 -E "$version_re" || true)
+#-----------------------------------------------------------------------------
+final_re="^$component/v[0-9]+\\.[0-9]+\\.[0-9]+\$"
+
+newest=$(git tag --list "$component/v*" --sort=-v:refname |
+  grep -m 1 -E "$final_re" || true)
 
 if [[ $newest == "$TAG" ]]; then
   echo "latest=true" >> "$GITHUB_OUTPUT"
 
 elif [[ -z $newest ]]; then
   echo "latest=false" >> "$GITHUB_OUTPUT"
-  echo "::warning title=:latest not moved::No $component release tag was found in the checkout, $TAG included, so :latest is left where it is."
+  echo "::warning title=:latest not moved::No final $component release tag was found in the checkout, $TAG included, so :latest is left where it is."
 
 else
   echo "latest=false" >> "$GITHUB_OUTPUT"
