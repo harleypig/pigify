@@ -32,6 +32,10 @@ This section is generated from the workflow files in `.github/workflows/`. Do no
   - the "CI / DAST (ZAP baseline)" check runs
   - the "CI / CI gate" check runs (after "Pre-commit checks", "Build", "Semgrep", "OSV-Scanner" and "DAST (ZAP baseline)" finish; only when its condition holds)
   - the "CI / Release image" check runs (after "Pre-commit checks", "Semgrep", "OSV-Scanner" and "DAST (ZAP baseline)" finish; only when its condition holds)
+- On a schedule, every Monday, at 06:17 UTC (`17 6 * * 1`) →
+  - the "Image scan / Scan image" check runs
+- When someone starts the `Image scan` workflow by hand →
+  - the "Image scan / Scan image" check runs
 
 ## Details
 
@@ -80,4 +84,18 @@ Runs on:
 - Waits on: `precommit`, `semgrep`, `osv-scanner` and `dast`
 - Runs only when: `${{ startsWith(github.ref, 'refs/tags/backend/v') || startsWith(github.ref, 'refs/tags/frontend/v') }}`
 
-<!-- END GENERATED CI DESCRIPTION sha256:ed0d23efc3b3d277 -->
+### Image scan (`image-scan.yml`)
+
+Runs on:
+
+- `schedule`
+  - every Monday, at 06:17 UTC (`17 6 * * 1`)
+- `workflow_dispatch` — started by hand
+
+#### Scan image (`scan`)
+
+- What it does: Scan image
+- Matrix:
+  - `component`: `backend` and `frontend`
+
+<!-- END GENERATED CI DESCRIPTION sha256:eea555fe76d1b05a -->

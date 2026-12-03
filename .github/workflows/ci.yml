@@ -28,7 +28,8 @@ env:
   # actions or vendor clouds. trivy: avoid aquasecurity/trivy-action /
   # setup-trivy (compromised March 2026, CVE-2026-33634). semgrep: run the
   # OSS image with public registry rule packs (no Semgrep Cloud / token).
-  # Bump tag + digest together. See .claude/CONVENTIONS.md.
+  # Bump tag + digest together. See .claude/CONVENTIONS.md. The Image scan
+  # workflow pins the same trivy; bump both.
   TRIVY_IMAGE: "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
   SEMGREP_IMAGE: "semgrep/semgrep:1.164.0@sha256:207983631beecdbe7fa29196c7f4a7a5f29033933cdb76c687ce4a672e07618d"
   OSV_IMAGE: "ghcr.io/google/osv-scanner:v2.3.8@sha256:64e86bec6df2466feea5137fc7c78fb3b7c21ec077f014d7130f64810e50676b"
