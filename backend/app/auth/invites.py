@@ -103,9 +103,9 @@ async def redeem_invite(request: Request, code: str) -> None:
             raise InviteError("This demo link is invalid.")
         if invite.activated_at is not None:
             raise InviteError("This demo link has already been used.")
-        if invite.redeem_by is not None and datetime.now(UTC) > _as_utc(
-            invite.redeem_by
-        ):
+        # Neither revoked nor used, so this is the redeem-window half of the
+        # cleanup rule — one predicate, so both agree at the deadline.
+        if invites_repo.is_finished(invite, datetime.now(UTC)):
             invite.refresh_token = None
             await session.commit()
             raise InviteError("This demo link has expired.")
