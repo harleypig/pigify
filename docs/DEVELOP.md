@@ -34,10 +34,10 @@ without security warnings:
    ```bash
    # On Ubuntu/Debian
    sudo apt install mkcert libnss3-tools
-   
+
    # On macOS
    brew install mkcert
-   
+
    # On Windows (with Chocolatey)
    choco install mkcert
    ```
