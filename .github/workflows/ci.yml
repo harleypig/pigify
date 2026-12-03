@@ -173,6 +173,7 @@ jobs:
       - name: Decide which images to build and scan
         id: scope
         env:
+          JOB: Build
           FILTER_OUTCOME: ${{ steps.changes.outcome }}
           CHANGED: ${{ steps.changes.outputs.all_count }}
           SCANS: |
@@ -306,6 +307,7 @@ jobs:
       - name: Decide whether to scan
         id: scope
         env:
+          JOB: Semgrep
           RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
           FILTER_OUTCOME: ${{ steps.changes.outcome }}
           CHANGED: ${{ steps.changes.outputs.all_count }}
@@ -403,6 +405,7 @@ jobs:
       - name: Decide whether to run the DAST scan
         id: scope
         env:
+          JOB: DAST (ZAP baseline)
           RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
           FILTER_OUTCOME: ${{ steps.changes.outcome }}
           CHANGED: ${{ steps.changes.outputs.all_count }}

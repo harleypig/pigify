@@ -77,6 +77,43 @@ check "51 changed files scans everything" "full=true dast=true" \
 check "no scans given is an error" "error" \
   SCANS="" FILTER_OUTCOME=success CHANGED=3
 
+#-----------------------------------------------------------------------------
+# announced NAME EXPECTED_SUMMARY_LINES EXPECTED_NOTICES VAR=VALUE...
+# A skipped scan must leave a summary line and a notice annotation.
+announced() {
+  local name=$1 lines=$2 notices=$3 got_lines got_notices
+  shift 3
+
+  : > "$work/out"
+  : > "$work/summary"
+
+  env -i PATH="$PATH" GITHUB_OUTPUT="$work/out" \
+    GITHUB_STEP_SUMMARY="$work/summary" JOB=Test "$@" \
+    "$here/scan-scope" > "$work/stdout" 2>&1
+
+  got_lines=$(grep -c 'did not run' "$work/summary" || true)
+  got_notices=$(grep -c '^::notice title=Scan skipped::' "$work/stdout" || true)
+
+  if [[ $got_lines == "$lines" && $got_notices == "$notices" ]]; then
+    echo "ok   $name"
+
+  else
+    echo "FAIL $name"
+    echo "     expected $lines summary line(s), $notices notice(s)"
+    echo "     got      $got_lines summary line(s), $got_notices notice(s)"
+    ((++failures))
+  fi
+}
+
+announced "a skipped scan is announced" 1 1 \
+  SCANS="$two" FILTER_OUTCOME=success CHANGED=3
+
+announced "a scan that runs is not announced as skipped" 0 0 \
+  SCANS="dast=true" FILTER_OUTCOME=success CHANGED=3
+
+announced "a full run announces no skip" 0 0 \
+  SCANS="$two" FILTER_OUTCOME=failure
+
 ((failures == 0)) || {
   echo "$failures case(s) failed"
   exit 1

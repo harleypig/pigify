@@ -12,9 +12,12 @@
 #   FILTER_OUTCOME  the filter step's outcome (success, failure, skipped)
 #   CHANGED         how many files the filter saw change
 #   RELEASE_TAG     `true` on a release tag push
+#   JOB             the job's name, for the announcements
 #
 # Writes `name=true|false` for each scan, and `full=true|false`, to
-# $GITHUB_OUTPUT.
+# $GITHUB_OUTPUT. A skipped scan is announced, as a notice annotation and a
+# line in the job summary, so a selection that matched nothing does not
+# read as a pass.
 
 set -euo pipefail
 
@@ -50,6 +53,7 @@ reason=$(full_reason)
 
 if [[ -n $reason ]]; then
   echo "::notice title=Running every scan::Every scan in this job runs: $reason."
+  echo "- **${JOB:-This job}:** every scan runs: $reason." >> "$GITHUB_STEP_SUMMARY"
   echo "full=true" >> "$GITHUB_OUTPUT"
 
 else
@@ -63,6 +67,8 @@ while IFS='=' read -r name verdict; do
     echo "$name=true" >> "$GITHUB_OUTPUT"
 
   else
+    echo "::notice title=Scan skipped::The $name scan did not run: no changed file matched its path filter."
+    echo "- **${JOB:-This job}:** the \`$name\` scan **did not run**: no changed file matched its path filter." >> "$GITHUB_STEP_SUMMARY"
     echo "$name=false" >> "$GITHUB_OUTPUT"
   fi
 done <<< "${SCANS:-}"
