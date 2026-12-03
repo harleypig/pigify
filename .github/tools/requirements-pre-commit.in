@@ -1,0 +1,3 @@
+# pre-commit for the CI Pre-commit job. Compiled with hashes into
+# requirements-pre-commit.txt, which CI installs with --require-hashes.
+pre-commit==4.7.0

@@ -24,17 +24,17 @@ env:
   # build-push-action uploads a build record artifact per build, kept for
   # the repository's full retention and read by nothing here.
   DOCKER_BUILD_RECORD_UPLOAD: "false"
-  # Security scanners pinned by digest and run directly — never marketplace
-  # actions or vendor clouds. trivy: avoid aquasecurity/trivy-action /
-  # setup-trivy (compromised March 2026, CVE-2026-33634). semgrep: run the
-  # OSS image with public registry rule packs (no Semgrep Cloud / token).
-  # Bump tag + digest together. See .claude/CONVENTIONS.md. The Image scan
-  # workflow pins the same trivy; bump both.
-  TRIVY_IMAGE: "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
-  SEMGREP_IMAGE: "semgrep/semgrep:1.164.0@sha256:207983631beecdbe7fa29196c7f4a7a5f29033933cdb76c687ce4a672e07618d"
-  OSV_IMAGE: "ghcr.io/google/osv-scanner:v2.3.8@sha256:64e86bec6df2466feea5137fc7c78fb3b7c21ec077f014d7130f64810e50676b"
-  ZAP_IMAGE: "ghcr.io/zaproxy/zaproxy:stable@sha256:2ec1d5d5b44d55cfd02ba9b89cd26852f06d92b7fc0ce9f064b9463babc73074"
+  # The security scanners' images are pinned by tag and digest in
+  # .github/scanners/Dockerfile, where Dependabot proposes their updates;
+  # each scan step reads its image from there by name.
 
+# Every step that fetches over the network (a registry, an image pull, an
+# API) has its own timeout-minutes, so a hung fetch fails in minutes rather
+# than at the job's limit. Each is about three times the slowest healthy run
+# of that step, rounded up to a whole minute and never under 2. The slowest
+# figures, beside each, come from 22 green runs of 2026-12-01 to 2026-12-03
+# (the Image scan's from its first run, the release job's from one tag
+# run).
 jobs:
   precommit:
     # Always runs the full hook suite (format/lint, type-check, tests,
@@ -55,21 +55,43 @@ jobs:
         python-version: ["3.12", "3.14"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2  # slowest 6s
         with:
           persist-credentials: false
 
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        timeout-minutes: 2  # slowest 1s
         with:
-          python-version: ${{ matrix.python-version }}
+          # 3.12 runs the CI tools below, whose hash-pinned requirements are
+          # compiled for it; the last line is the default on PATH, and is
+          # what the backend is tested on.
+          python-version: |
+            3.12
+            ${{ matrix.python-version }}
 
+      # Poetry and pre-commit are installed from requirements files that pin
+      # every package to a version and its hashes, so pip refuses anything
+      # the index serves that differs from what was compiled. Wheels only:
+      # a source build would fetch its build dependencies without hash
+      # checks, and every pinned package has a cp312 manylinux wheel. Each
+      # gets its own venv, and only its command is put on PATH.
       - name: Install Poetry
-        run: pipx install poetry==2.4.1
+        timeout-minutes: 2  # slowest 13s
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/tools/poetry"
+          "$RUNNER_TEMP/tools/poetry/bin/pip" install --require-hashes \
+            --only-binary :all: -r .github/tools/requirements-poetry.txt
+          mkdir -p "$RUNNER_TEMP/tools/bin"
+          ln -s "$RUNNER_TEMP/tools/poetry/bin/poetry" "$RUNNER_TEMP/tools/bin/"
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
 
       - name: Install backend dependencies
+        timeout-minutes: 2  # slowest 5s
         working-directory: backend
         run: poetry install
 
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        timeout-minutes: 2  # slowest 6s
         with:
           # The major the frontend image ships (node:26-alpine).
           node-version: "26"
@@ -80,17 +102,39 @@ jobs:
           package-manager-cache: false
 
       - name: Install frontend dependencies
+        timeout-minutes: 2  # slowest 5s
         working-directory: frontend
         run: npm ci
 
       - name: Install pre-commit
-        run: pipx install pre-commit==4.7.0
+        timeout-minutes: 2  # slowest 3s
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/tools/pre-commit"
+          "$RUNNER_TEMP/tools/pre-commit/bin/pip" install --require-hashes \
+            --only-binary :all: -r .github/tools/requirements-pre-commit.txt
+          ln -s "$RUNNER_TEMP/tools/pre-commit/bin/pre-commit" "$RUNNER_TEMP/tools/bin/"
+
+      # zizmor runs online only when it finds a token, and its online audits
+      # are the ones that check the pinned actions against GitHub's advisory
+      # database (known-vulnerable-actions) and that each pinned commit
+      # belongs to its repository. It needs no permission beyond reading
+      # public data, so the job's read-only token is enough, and it is given
+      # to this step alone rather than to the hooks that run repository code.
+      - name: Audit workflows (zizmor, online)
+        timeout-minutes: 2  # split out of the check hooks below
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          pre-commit run zizmor --all-files
+          --config .pre-commit-config.yaml
 
       - name: Run check hooks
+        timeout-minutes: 5  # slowest 98s
         # no-commit-to-branch is a local developer guard; in CI the checkout
         # legitimately sits on master (on push-to-master runs), so skip it.
+        # zizmor ran in the step above, with its token.
         env:
-          SKIP: no-commit-to-branch
+          SKIP: no-commit-to-branch,zizmor
         run: >-
           pre-commit run --all-files
           --config .pre-commit-config.yaml
@@ -111,16 +155,24 @@ jobs:
       pull-requests: read  # paths-filter lists a PR's changed files through the API
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2  # slowest 4s
         with:
           persist-credentials: false
 
+      # A failed filter step does not fail the job: the scope step below
+      # then runs every scan instead.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        timeout-minutes: 2  # slowest 2s
         id: changes
+        continue-on-error: true
         with:
           # `every`: a file counts only when it matches all of a filter's
           # patterns, which is what lets a `!` line exclude. So each path is
-          # its own filter, and the conditions below OR them.
+          # its own filter, and the scope step ORs them.
           predicate-quantifier: every
+          # Each filter's must-catch and may-skip cases are recorded, and
+          # re-run by pre-commit on any change here, in
+          # .github/scripts/path-filters.test.mjs. Edit them with the filter.
           filters: |
             backend:
               - 'backend/**'
@@ -128,16 +180,35 @@ jobs:
               - 'frontend/**'
             workflow:
               - '.github/workflows/ci.yml'
+            scripts:
+              - '.github/scripts/**'
+            scanners:
+              - '.github/scanners/**'
+            # Counts every changed file, for the scope step's fallback.
+            all:
+              - '**'
+
+      - name: Decide which images to build and scan
+        id: scope
+        env:
+          JOB: Build
+          FILTER_OUTCOME: ${{ steps.changes.outcome }}
+          CHANGED: ${{ steps.changes.outputs.all_count }}
+          SCANS: |
+            backend=${{ steps.changes.outputs.backend == 'true' || steps.changes.outputs.workflow == 'true' || steps.changes.outputs.scripts == 'true' || steps.changes.outputs.scanners == 'true' }}
+            frontend=${{ steps.changes.outputs.frontend == 'true' || steps.changes.outputs.workflow == 'true' || steps.changes.outputs.scripts == 'true' || steps.changes.outputs.scanners == 'true' }}
+        run: .github/scripts/scan-scope
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        if: ${{ steps.changes.outputs.changes != '[]' }}
+        timeout-minutes: 2  # slowest 11s
+        if: ${{ steps.scope.outputs.backend == 'true' || steps.scope.outputs.frontend == 'true' }}
 
       # The DB cache is for currency, not reuse: trivy's DB moves several
       # times a day, so one key per UTC day shares it across that day's
       # runs, and restore-keys falls back to the newest older day.
       - name: Trivy DB cache key
         id: trivy-key
-        if: ${{ steps.changes.outputs.changes != '[]' }}
+        if: ${{ steps.scope.outputs.backend == 'true' || steps.scope.outputs.frontend == 'true' }}
         run: echo "key=trivy-db-$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
       # The scans run trivy as the runner user, so the cache it writes is
@@ -146,8 +217,9 @@ jobs:
       # it trivy cannot reach the local daemon and exits 1, the same code a
       # finding gives. mkdir first, or docker creates the dir root-owned.
       - name: Restore trivy DB
+        timeout-minutes: 2  # slowest 5s
         id: trivy-cache
-        if: ${{ steps.changes.outputs.changes != '[]' }}
+        if: ${{ steps.scope.outputs.backend == 'true' || steps.scope.outputs.frontend == 'true' }}
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ${{ runner.temp }}/trivy-cache
@@ -155,7 +227,8 @@ jobs:
           restore-keys: trivy-db-
 
       - name: Build + load backend image
-        if: ${{ steps.changes.outputs.backend == 'true' || steps.changes.outputs.workflow == 'true' }}
+        timeout-minutes: 2  # slowest 36s
+        if: ${{ steps.scope.outputs.backend == 'true' }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./backend
@@ -164,20 +237,23 @@ jobs:
           tags: pigify-backend:ci
 
       - name: Scan backend image (trivy)
-        if: ${{ steps.changes.outputs.backend == 'true' || steps.changes.outputs.workflow == 'true' }}
+        timeout-minutes: 2  # slowest 21s
+        if: ${{ steps.scope.outputs.backend == 'true' }}
         run: |
+          image=$(.github/scanners/image trivy)
           mkdir -p "$RUNNER_TEMP/trivy-cache"
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             --group-add "$(stat -c %g /var/run/docker.sock)" \
             --volume /var/run/docker.sock:/var/run/docker.sock \
             --volume "$RUNNER_TEMP/trivy-cache:/trivy-cache" \
-            "$TRIVY_IMAGE" image --cache-dir /trivy-cache \
+            "$image" image --cache-dir /trivy-cache \
             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
             --no-progress pigify-backend:ci
 
       - name: Build + load frontend image
-        if: ${{ steps.changes.outputs.frontend == 'true' || steps.changes.outputs.workflow == 'true' }}
+        timeout-minutes: 2  # slowest 26s
+        if: ${{ steps.scope.outputs.frontend == 'true' }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./frontend
@@ -186,15 +262,17 @@ jobs:
           tags: pigify-frontend:ci
 
       - name: Scan frontend image (trivy)
-        if: ${{ steps.changes.outputs.frontend == 'true' || steps.changes.outputs.workflow == 'true' }}
+        timeout-minutes: 2  # slowest 13s
+        if: ${{ steps.scope.outputs.frontend == 'true' }}
         run: |
+          image=$(.github/scanners/image trivy)
           mkdir -p "$RUNNER_TEMP/trivy-cache"
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             --group-add "$(stat -c %g /var/run/docker.sock)" \
             --volume /var/run/docker.sock:/var/run/docker.sock \
             --volume "$RUNNER_TEMP/trivy-cache:/trivy-cache" \
-            "$TRIVY_IMAGE" image --cache-dir /trivy-cache \
+            "$image" image --cache-dir /trivy-cache \
             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
             --no-progress pigify-frontend:ci
 
@@ -203,6 +281,7 @@ jobs:
       # saved once a day rather than on every run. !cancelled(): a finding
       # fails its scan step, but the DB it fetched is still worth keeping.
       - name: Save trivy DB
+        timeout-minutes: 2  # slowest 4s
         if: >-
           ${{ !cancelled()
               && github.event_name == 'push' && github.ref == 'refs/heads/master'
@@ -230,24 +309,53 @@ jobs:
       pull-requests: read  # paths-filter lists a PR's changed files through the API
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2  # slowest 5s
         with:
           persist-credentials: false
 
+      # A failed filter step does not fail the job: the scope step below
+      # then runs the scan instead.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        timeout-minutes: 2  # slowest 2s
         id: changes
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        continue-on-error: true
         with:
+          # Each filter's must-catch and may-skip cases are recorded, and
+          # re-run by pre-commit on any change here, in
+          # .github/scripts/path-filters.test.mjs. Edit them with the filter.
           filters: |
             src:
               - 'backend/**'
               - 'frontend/**'
+            # The scan's own selection and invocation.
+            workflow:
+              - '.github/workflows/ci.yml'
+              - '.github/scripts/**'
+              - '.github/scanners/**'
+            # Counts every changed file, for the scope step's fallback.
+            all:
+              - '**'
+
+      - name: Decide whether to scan
+        id: scope
+        env:
+          JOB: Semgrep
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
+          FILTER_OUTCOME: ${{ steps.changes.outcome }}
+          CHANGED: ${{ steps.changes.outputs.all_count }}
+          SCANS: |
+            semgrep=${{ steps.changes.outputs.src == 'true' || steps.changes.outputs.workflow == 'true' }}
+        run: .github/scripts/scan-scope
 
       - name: Semgrep scan (ERROR + WARNING gate)
-        if: ${{ startsWith(github.ref, 'refs/tags/') || steps.changes.outputs.src == 'true' }}
+        timeout-minutes: 2  # slowest 31s
+        if: ${{ steps.scope.outputs.semgrep == 'true' }}
         run: |
+          image=$(.github/scanners/image semgrep)
           docker run --rm \
             --volume "$PWD:/src" --workdir /src \
-            "$SEMGREP_IMAGE" \
+            "$image" \
             semgrep scan \
             --config p/python --config p/typescript --config p/react \
             --config p/security-audit --config p/secrets \
@@ -265,12 +373,15 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2  # slowest 5s
         with:
           persist-credentials: false
 
       - name: OSV scan (lockfiles; hard-gate)
+        timeout-minutes: 2  # slowest 11s
         run: |
-          docker run --rm --volume "$PWD:/src" "$OSV_IMAGE" scan source \
+          image=$(.github/scanners/image osv)
+          docker run --rm --volume "$PWD:/src" "$image" scan source \
             --config=/src/osv-scanner.toml \
             --lockfile=/src/backend/poetry.lock \
             --lockfile=/src/frontend/package-lock.json
@@ -299,16 +410,24 @@ jobs:
       COMPOSE_FILE: docker/docker-compose.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2  # slowest 7s
         with:
           persist-credentials: false
 
+      # A failed filter step does not fail the job: the scope step below
+      # then runs the scan instead.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        timeout-minutes: 2  # slowest 2s
         id: changes
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        continue-on-error: true
         with:
           # `every`, as in the Build job: each path is its own filter, and
-          # any match means a change.
+          # any match but `all` means a change.
           predicate-quantifier: every
+          # Each filter's must-catch and may-skip cases are recorded, and
+          # re-run by pre-commit on any change here, in
+          # .github/scripts/path-filters.test.mjs. Edit them with the filter.
           filters: |
             backend:
               - 'backend/**'
@@ -320,9 +439,27 @@ jobs:
               - '.zap/**'
             workflow:
               - '.github/workflows/ci.yml'
+            scripts:
+              - '.github/scripts/**'
+            scanners:
+              - '.github/scanners/**'
+            # Counts every changed file, for the scope step's fallback.
+            all:
+              - '**'
+
+      - name: Decide whether to run the DAST scan
+        id: scope
+        env:
+          JOB: DAST (ZAP baseline)
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
+          FILTER_OUTCOME: ${{ steps.changes.outcome }}
+          CHANGED: ${{ steps.changes.outputs.all_count }}
+          SCANS: |
+            dast=${{ steps.changes.outputs.backend == 'true' || steps.changes.outputs.frontend == 'true' || steps.changes.outputs.docker == 'true' || steps.changes.outputs.zap == 'true' || steps.changes.outputs.workflow == 'true' || steps.changes.outputs.scripts == 'true' || steps.changes.outputs.scanners == 'true' }}
+        run: .github/scripts/scan-scope
 
       - name: Generate throwaway TLS cert + dummy secrets
-        if: ${{ startsWith(github.ref, 'refs/tags/') || steps.changes.outputs.changes != '[]' }}
+        if: ${{ steps.scope.outputs.dast == 'true' }}
         run: |
           openssl req -x509 -newkey rsa:2048 -nodes \
             -keyout docker/certs/dev-key.pem -out docker/certs/dev-cert.pem \
@@ -334,7 +471,8 @@ jobs:
           printf 'ci-not-a-real-secret-key' > docker/secrets/secret_key.txt
 
       - name: Bring up the stack
-        if: ${{ startsWith(github.ref, 'refs/tags/') || steps.changes.outputs.changes != '[]' }}
+        timeout-minutes: 2  # slowest 32s
+        if: ${{ steps.scope.outputs.dast == 'true' }}
         # Spotify client id/secret are now optional secrets (file-or-env), so
         # point the *_FILE vars at the dummy files written above. Paths are
         # relative to the compose-file dir (docker/), matching the secret_key
@@ -345,7 +483,7 @@ jobs:
         run: docker compose up -d --build
 
       - name: Wait for the stack to be ready
-        if: ${{ startsWith(github.ref, 'refs/tags/') || steps.changes.outputs.changes != '[]' }}
+        if: ${{ steps.scope.outputs.dast == 'true' }}
         run: |
           for _ in $(seq 1 40); do
             fe=$(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:8080/ || true)
@@ -356,17 +494,19 @@ jobs:
           echo "stack did not become ready"; docker compose logs; exit 1
 
       - name: ZAP baseline (frontend over HTTPS; allowlisted)
-        if: ${{ startsWith(github.ref, 'refs/tags/') || steps.changes.outputs.changes != '[]' }}
+        timeout-minutes: 5  # slowest 85s
+        if: ${{ steps.scope.outputs.dast == 'true' }}
         # ZAP runs as its own `zap` user (uid 1000), which cannot write the
         # runner-owned mount; without this it cannot copy its zap.yaml in,
         # and any report flag added later would fail the same way.
         run: |
+          image=$(.github/scanners/image zap)
           chmod a+w .zap
           docker run --rm --network host --volume "$PWD/.zap:/zap/wrk:rw" \
-            "$ZAP_IMAGE" zap-baseline.py -t https://127.0.0.1:8080 -c baseline-rules.tsv
+            "$image" zap-baseline.py -t https://127.0.0.1:8080 -c baseline-rules.tsv
 
       - name: Tear down
-        if: ${{ always() && (startsWith(github.ref, 'refs/tags/') || steps.changes.outputs.changes != '[]') }}
+        if: ${{ always() && steps.scope.outputs.dast == 'true' }}
         run: docker compose down -v
 
   gate:
@@ -411,6 +551,22 @@ jobs:
       ${{ startsWith(github.ref, 'refs/tags/backend/v')
           || startsWith(github.ref, 'refs/tags/frontend/v') }}
     needs: [precommit, semgrep, osv-scanner, dast]
+    # One release at a time per component, so two tags pushed close together
+    # never push at the same time; a running release is never cancelled. The
+    # run-level group above is per run, so on its own it does not serialize
+    # tag runs.
+    #
+    # ICEBOX: 2026-12-03 — queue every pending release (`queue: max`).
+    # Keywords: concurrency queue, queue max, pending release cancelled,
+    # third tag replaces pending, release queue, actionlint queue key.
+    # GitHub keeps one pending job per group, so a third tag of the same
+    # component pushed while one release runs and another waits replaces
+    # the waiting one, which ends cancelled and can be re-run. `queue: max`
+    # keeps them all, but actionlint 1.7.12 rejects the key (rhysd/actionlint
+    # #657 - queue key unknown, open). Revisit when actionlint accepts it.
+    concurrency:
+      group: ${{ github.workflow }}-release-${{ startsWith(github.ref_name, 'backend/') && 'backend' || 'frontend' }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     # Slowest healthy run 50s (the last 4 tag runs), plus a trivy DB fetch
     # and scan; 10 covers a cold build.
@@ -420,17 +576,27 @@ jobs:
       packages: write  # pushes the scanned image to ghcr.io
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2  # slowest 5s
         with:
           persist-credentials: false
           # Full history + tags so `git log -- <dir>` (component hash) resolves.
           fetch-depth: 0
           fetch-tags: true
 
+      # A queued release can run after a newer tag's, since the queue's order
+      # is not guaranteed, so :latest moves only for the component's newest
+      # final release, and never for a pre-release. The checkout above runs
+      # once the job leaves the queue, so it sees every tag pushed before
+      # then. release-target, tested by release-target.test beside it, also
+      # fails the job for a tag that is not version-shaped and leaves such
+      # tags out of the newest.
       - name: Resolve release target from the tag
         id: rel
         env:
           TAG: ${{ github.ref_name }}
         run: |
+          .github/scripts/release-target
+
           case "$TAG" in
             backend/v*)
               echo "context=./backend" >> "$GITHUB_OUTPUT"
@@ -451,8 +617,10 @@ jobs:
           esac
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        timeout-minutes: 2  # slowest 8s
 
       - name: Build + load the image
+        timeout-minutes: 2  # slowest 19s
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ steps.rel.outputs.context }}
@@ -468,21 +636,24 @@ jobs:
       # Same gate and invocation as the Build job's scans, against the exact
       # image the next steps push.
       - name: Scan the image (trivy)
+        timeout-minutes: 2  # slowest 15s
         env:
           IMAGE: ${{ steps.rel.outputs.image }}
           VERSION: ${{ steps.rel.outputs.version }}
         run: |
+          image=$(.github/scanners/image trivy)
           mkdir -p "$RUNNER_TEMP/trivy-cache"
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             --group-add "$(stat -c %g /var/run/docker.sock)" \
             --volume /var/run/docker.sock:/var/run/docker.sock \
             --volume "$RUNNER_TEMP/trivy-cache:/trivy-cache" \
-            "$TRIVY_IMAGE" image --cache-dir /trivy-cache \
+            "$image" image --cache-dir /trivy-cache \
             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
             --no-progress "$IMAGE:$VERSION"
 
       - name: Log in to GitHub Container Registry
+        timeout-minutes: 2  # slowest 1s
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -492,9 +663,14 @@ jobs:
       # docker push sends the scanned local image as it is; building again
       # with push: true would produce a new image the scan never saw.
       - name: Push the scanned image
+        timeout-minutes: 2  # slowest 6s
         env:
           IMAGE: ${{ steps.rel.outputs.image }}
           VERSION: ${{ steps.rel.outputs.version }}
+          LATEST: ${{ steps.rel.outputs.latest }}
         run: |
           docker push "$IMAGE:$VERSION"
-          docker push "$IMAGE:latest"
+
+          if [ "$LATEST" = true ]; then
+            docker push "$IMAGE:latest"
+          fi
