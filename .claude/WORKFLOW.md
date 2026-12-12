@@ -174,3 +174,11 @@ the groups it forms without asking on each run. What does not change:
 - Each member of a group still has to pass every check on its own.
 - Anything irreversible still stops and asks.
 - A change that stands alone is still its own pull request.
+
+An issue sweep also takes Dependabot's open pull requests without asking.
+Grouped minor and patch updates that pass every check are merged. A major
+update is taken one at a time, after its release notes have been read.
+Small breakage is fixed in the same pull request; anything bigger stays
+open with a note saying what is in the way. The three limits above hold
+for these pull requests too, so a Dependabot update that would do anything
+irreversible still stops and asks.
