@@ -25,6 +25,7 @@ block playback.
 
 from __future__ import annotations
 
+import logging
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -44,6 +45,14 @@ from app.services.connections import (
 )
 
 _SCROBBLER_DOMAIN = "scrobbler"
+
+logger = logging.getLogger(__name__)
+
+# What a failed Last.fm call stores as `last_error`. The client reads that
+# field back, so it never carries the exception text: that can hold upstream
+# response text or connection details, and goes to the log instead.
+SCROBBLE_FAILED_MESSAGE = "Last.fm scrobble failed."
+SESSION_REJECTED_MESSAGE = "Session key no longer valid."
 
 
 def _next_backoff(attempts: int) -> timedelta:
@@ -78,6 +87,16 @@ def _is_auth_fatal(error: str) -> bool:
         if f"last.fm error {code}:" in msg or f"last.fm error {code} " in msg:
             return True
     return False
+
+
+def _failure(exc: Exception) -> tuple[str, bool]:
+    """Log a failed Last.fm call; return its client-safe message and whether
+    the failure is auth-fatal."""
+    detail = str(exc)
+    logger.warning("Last.fm scrobble failed: %s", detail)
+    if _is_auth_fatal(detail):
+        return SESSION_REJECTED_MESSAGE, True
+    return SCROBBLE_FAILED_MESSAGE, False
 
 
 def _track_summary(item: dict[str, Any]) -> dict[str, Any]:
@@ -148,7 +167,7 @@ async def _flush_queue(
                 duration_sec=entry.duration_sec,
             )
         except Exception as exc:
-            err = str(exc)
+            err, auth_fatal = _failure(exc)
             attempts_after = (entry.attempts or 0) + 1
             await queue_repo.mark_failed(
                 session,
@@ -160,7 +179,7 @@ async def _flush_queue(
             # before the outer commit doesn't reset the backoff and
             # cause an instant-retry loop.
             await session.commit()
-            if _is_auth_fatal(err):
+            if auth_fatal:
                 auth_fatal_seen = True
                 # No point hammering Last.fm with a dead session key —
                 # bail out, the periodic retry will pick up where we
@@ -301,7 +320,7 @@ async def _process_state_locked(
         except Exception as exc:
             # Persist for durable retry on the next poll.
             await queue_repo.enqueue(session, **entry)
-            await record_lastfm_error_safely(session, str(exc))
+            await record_lastfm_error_safely(session, _failure(exc)[0])
         # Mark the play as handled either way so we don't re-attempt
         # this exact play instance every poll.
         current["scrobbled"] = True
@@ -436,7 +455,7 @@ async def flush_now(spotify_id: str) -> dict[str, Any]:
                     duration_sec=entry.duration_sec,
                 )
             except Exception as exc:
-                last_error = str(exc)
+                last_error, auth_fatal = _failure(exc)
                 attempts_after = (entry.attempts or 0) + 1
                 await queue_repo.mark_failed(
                     session,
@@ -445,7 +464,7 @@ async def flush_now(spotify_id: str) -> dict[str, Any]:
                     next_attempt_at=datetime.now(UTC) + _next_backoff(attempts_after),
                 )
                 await session.commit()
-                if _is_auth_fatal(last_error):
+                if auth_fatal:
                     auth_fatal_seen = True
                     await record_lastfm_error_safely(session, last_error)
                     await session.commit()

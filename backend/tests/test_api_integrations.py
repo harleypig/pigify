@@ -10,15 +10,17 @@ and the clear-all path.
 
 from __future__ import annotations
 
+import asyncio
 import shutil
 import tempfile
 import unittest
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api import integrations as integ_mod
@@ -27,6 +29,8 @@ from app.db import engines as db_engines
 from app.db import paths as db_paths
 from app.db.base import UserBase
 from app.db.models import user as _user_models  # noqa: F401  (register tables)
+from app.db.models.user import ScrobbleQueueEntry, ServiceConnection
+from app.services import scrobbler
 from app.services.connections import ConnectionStatus
 from app.services.lastfm import LastFMError
 from tests._helpers import disposal_lifespan, entered_client
@@ -454,6 +458,138 @@ class IntegrationsApiTest(unittest.TestCase):
         client = self._client(authenticated=False)
         resp = client.get("/api/integrations/enrichment-cache/settings")
         self.assertEqual(resp.status_code, 401)
+
+    # ----- Last.fm scrobble queue -----------------------------------------
+
+    def _seed_lastfm_queue(self, *, queued: bool = True) -> None:
+        sync_url = db_paths.user_db_url(SPOTIFY_ID).replace("+aiosqlite", "")
+        sync_engine = create_engine(sync_url)
+        try:
+            with Session(sync_engine) as session:
+                session.add(
+                    ServiceConnection(
+                        service="lastfm",
+                        account_name="someuser",
+                        credentials={"session_key": "sk"},
+                    )
+                )
+                if queued:
+                    session.add(
+                        ScrobbleQueueEntry(
+                            artist="Daft Punk", track="Da Funk", timestamp=1
+                        )
+                    )
+                session.commit()
+        finally:
+            sync_engine.dispose()
+
+    def _read_lastfm_routes(self) -> dict[str, Any]:
+        """Every route that returns a stored Last.fm `last_error`, read with
+        Last.fm configured so the connection is not dropped at tier "none"."""
+        track = {"id": "tid", "name": "Da Funk", "artists": [{"name": "Daft Punk"}]}
+        with (
+            patch.object(settings, "LASTFM_API_KEY", "key"),
+            patch.object(settings, "LASTFM_SHARED_SECRET", "secret"),
+            patch.object(
+                integ_mod.SpotifyService, "get_track", AsyncMock(return_value=track)
+            ),
+        ):
+            client = self._client()
+            client.post("/__test__/session", json={"access_token": "tok"})
+            return {
+                "queue": client.get("/api/integrations/lastfm/queue"),
+                "status": client.get("/api/integrations/lastfm/status"),
+                "connections": client.get("/api/integrations/connections"),
+                "track-detail": client.get(
+                    "/api/integrations/track-detail/tid?sections=base"
+                ),
+            }
+
+    def _assert_scrobble_failure_hidden(
+        self, upstream: str, shown: str
+    ) -> dict[str, Any]:
+        """#160 - a failed scrobble's exception text is stored as `last_error`
+        and read back by the queue, flush, status, connections and
+        track-detail endpoints."""
+        self._seed_lastfm_queue()
+
+        with (
+            patch.object(
+                integ_mod.scrobbler.lastfm,
+                "scrobble",
+                AsyncMock(side_effect=LastFMError(upstream)),
+            ),
+            self.assertLogs("app.services.scrobbler", level="WARNING") as logs,
+        ):
+            flush = self._client().post("/api/integrations/lastfm/queue/flush")
+            reads = self._read_lastfm_routes()
+
+            self.assertEqual(flush.status_code, 200, flush.text)
+            for name, resp in {"flush": flush, **reads}.items():
+                self.assertEqual(resp.status_code, 200, (name, resp.text))
+                self.assertNotIn(_LEAK, resp.text, name)
+            self.assertEqual(flush.json()["error"], shown)
+            self.assertEqual(reads["queue"].json()["entries"][0]["last_error"], shown)
+
+        self.assertIn(_LEAK, "\n".join(logs.output))
+        return reads
+
+    def test_scrobble_failure_text_stays_in_the_log(self) -> None:
+        self._assert_scrobble_failure_hidden(_LEAK, "Last.fm scrobble failed.")
+
+    def test_auth_fatal_scrobble_failure_text_stays_in_the_log(self) -> None:
+        shown = "Session key no longer valid."
+        reads = self._assert_scrobble_failure_hidden(f"Last.fm error 9: {_LEAK}", shown)
+
+        # The connection's own `last_error` is set on this path, so these
+        # reads are not passing for want of a value.
+        self.assertEqual(reads["status"].json()["connection"]["last_error"], shown)
+        self.assertEqual(reads["connections"].json()["lastfm"]["last_error"], shown)
+        self.assertEqual(
+            reads["track-detail"].json()["connections"]["lastfm"]["last_error"],
+            shown,
+        )
+
+    def test_first_attempt_failure_text_stays_in_the_log(self) -> None:
+        """#160 - the player poll's own scrobble attempt, not the queue retry,
+        writes the connection's `last_error` when it fails."""
+        self._seed_lastfm_queue(queued=False)
+        request = MagicMock()
+        request.session = {"spotify_user_id": SPOTIFY_ID}
+        item = {
+            "id": "spot123",
+            "name": "Da Funk",
+            "artists": [{"name": "Daft Punk"}],
+            "duration_ms": 600_000,
+        }
+
+        async def _poll() -> None:
+            try:
+                await scrobbler.process_state(
+                    request, {"is_playing": True, "item": item}
+                )
+            finally:
+                await db_engines.dispose_all()
+
+        with (
+            patch.object(scrobbler, "_should_scrobble", return_value=True),
+            patch.object(scrobbler.lastfm, "update_now_playing", AsyncMock()),
+            patch.object(
+                scrobbler.lastfm, "scrobble", AsyncMock(side_effect=LastFMError(_LEAK))
+            ),
+            self.assertLogs("app.services.scrobbler", level="WARNING") as logs,
+        ):
+            asyncio.run(_poll())
+            reads = self._read_lastfm_routes()
+
+            for name, resp in reads.items():
+                self.assertNotIn(_LEAK, resp.text, name)
+            self.assertEqual(
+                reads["status"].json()["connection"]["last_error"],
+                "Last.fm scrobble failed.",
+            )
+
+        self.assertIn(_LEAK, "\n".join(logs.output))
 
 
 if __name__ == "__main__":
