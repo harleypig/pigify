@@ -146,13 +146,13 @@ class FlushAuthFatalTests(_IsolatedUserDBTestCase):
         self.assertEqual(scr.await_count, 1)
         self.assertEqual(result["succeeded"], 0)
         self.assertEqual(result["remaining"], 2)
-        self.assertIn("error 9", result["error"].lower())
+        self.assertEqual(result["error"], scrobbler.SESSION_REJECTED_MESSAGE)
 
         async with user_session_scope(SPOTIFY_ID) as session:
             row = await conn_repo.get(session, LASTFM_SERVICE)
             self.assertIsNotNone(row)
             self.assertTrue((row.preferences or {}).get("needs_reconnect"))
-            self.assertIn("error 9", (row.last_error or "").lower())
+            self.assertEqual(row.last_error, scrobbler.SESSION_REJECTED_MESSAGE)
 
     async def test_successful_flush_clears_needs_reconnect_flag(self) -> None:
         await _seed_lastfm_row()

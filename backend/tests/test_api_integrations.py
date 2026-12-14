@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock, patch
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api import integrations as integ_mod
@@ -27,6 +28,7 @@ from app.db import engines as db_engines
 from app.db import paths as db_paths
 from app.db.base import UserBase
 from app.db.models import user as _user_models  # noqa: F401  (register tables)
+from app.db.models.user import ScrobbleQueueEntry, ServiceConnection
 from app.services.connections import ConnectionStatus
 from app.services.lastfm import LastFMError
 from tests._helpers import disposal_lifespan, entered_client
@@ -454,6 +456,67 @@ class IntegrationsApiTest(unittest.TestCase):
         client = self._client(authenticated=False)
         resp = client.get("/api/integrations/enrichment-cache/settings")
         self.assertEqual(resp.status_code, 401)
+
+    # ----- Last.fm scrobble queue -----------------------------------------
+
+    def _seed_lastfm_queue(self) -> None:
+        sync_url = db_paths.user_db_url(SPOTIFY_ID).replace("+aiosqlite", "")
+        sync_engine = create_engine(sync_url)
+        try:
+            with Session(sync_engine) as session:
+                session.add(
+                    ServiceConnection(
+                        service="lastfm",
+                        account_name="someuser",
+                        credentials={"session_key": "sk"},
+                    )
+                )
+                session.add(
+                    ScrobbleQueueEntry(artist="Daft Punk", track="Da Funk", timestamp=1)
+                )
+                session.commit()
+        finally:
+            sync_engine.dispose()
+
+    def _assert_scrobble_failure_hidden(self, upstream: str, shown: str) -> None:
+        """#160 - a failed scrobble's exception text is stored as `last_error`
+        and read back by the queue, flush and status endpoints."""
+        self._seed_lastfm_queue()
+
+        with (
+            patch.object(
+                integ_mod.scrobbler.lastfm,
+                "scrobble",
+                AsyncMock(side_effect=LastFMError(upstream)),
+            ),
+            self.assertLogs("app.services.scrobbler", level="WARNING") as logs,
+        ):
+            client = self._client()
+            flush = client.post("/api/integrations/lastfm/queue/flush")
+            queue = client.get("/api/integrations/lastfm/queue")
+            status = client.get("/api/integrations/lastfm/status")
+
+            self.assertEqual(flush.status_code, 200, flush.text)
+            for resp in (flush, queue, status):
+                self.assertNotIn(_LEAK, resp.text)
+            self.assertEqual(flush.json()["error"], shown)
+            self.assertEqual(queue.json()["entries"][0]["last_error"], shown)
+
+        self.assertIn(_LEAK, "\n".join(logs.output))
+
+    def test_scrobble_failure_text_stays_in_the_log(self) -> None:
+        self._assert_scrobble_failure_hidden(_LEAK, "Last.fm scrobble failed.")
+
+    def test_auth_fatal_scrobble_failure_text_stays_in_the_log(self) -> None:
+        self._assert_scrobble_failure_hidden(
+            f"Last.fm error 9: {_LEAK}",
+            "Session key no longer valid.",
+        )
+        status = self._client().get("/api/integrations/lastfm/status")
+        self.assertEqual(
+            status.json()["connection"]["last_error"],
+            "Session key no longer valid.",
+        )
 
 
 if __name__ == "__main__":
