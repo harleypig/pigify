@@ -189,12 +189,21 @@ decision. A release is a tag, never an edit to a version file.
   a merge without a tag rebuilds nothing. The `Build` job still validates
   and scans both images on every PR.
 - **Before pushing a `backend/v*` or `frontend/v*` tag, scan `master` by
-  hand and tag only on green.** Run `gh workflow run image-scan.yml --ref
-  master`, take the run's id from `gh run list --workflow image-scan.yml
-  --limit 1`, and wait on `gh run watch <id> --exit-status`. Tag the
-  commit that run scanned. A pushed tag is never moved, so a base-image
-  advisory the release job's scan finds after the push costs a version
-  number: `backend/v0.4.1` published no image (#165).
+  hand and tag only on green.** A pushed tag is never moved, so a
+  base-image advisory the release job's scan finds after the push costs a
+  version number: `backend/v0.4.1` published no image (#165).
+
+  ```bash
+  gh workflow run image-scan.yml --repo harleypig/pigify --ref master
+  gh run list --repo harleypig/pigify --workflow image-scan.yml \
+    --event workflow_dispatch --limit 1 --json databaseId,headSha
+  gh run watch <databaseId> --repo harleypig/pigify --exit-status
+  ```
+
+  Green means the run concludes `success` with both matrix legs
+  (*Scan image (backend)*, *Scan image (frontend)*) green, and its
+  `headSha` is the commit about to be tagged. Tag the same day: the base
+  image and the vulnerability database both move.
 - The About card (Settings › About) shows each component's version + hash
   from these — `GET /api/version` for the backend, the `__APP_VERSION__` /
   `__GIT_HASH__` build-time globals for the frontend.
