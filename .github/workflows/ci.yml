@@ -106,6 +106,15 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      # npm ci installs a tree with an invalid peer (a dependency outside
+      # another's declared peer range) without complaint. npm ls fails on
+      # one, but only with --all: at its default depth it checks top-level
+      # packages alone. Its tree listing is dropped; the problems it finds
+      # are on stderr.
+      - name: Check the frontend dependency tree
+        working-directory: frontend
+        run: npm ls --all > /dev/null
+
       - name: Install pre-commit
         timeout-minutes: 2  # slowest 3s
         run: |
