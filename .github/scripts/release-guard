@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Refuse a release whose version is already in the registry.
+#
+# A published version must not change under the people who pulled it, so
+# a re-run of a release must not push its :<version> again. This reads the
+# repository's tag list with an anonymous pull token (the packages are
+# public) and goes on only when the list was read in full and the version
+# is not in it. Anything else stops the release: the version found, a
+# private or missing package, a registry error, or a reply it cannot read.
+#
+# The tag list, not a manifest lookup: a manifest HEAD answers 404 for a
+# manifest type its Accept header leaves out, which would let the push
+# through; the tag list does not depend on media type.
+#
+# Inputs, from the environment:
+#   IMAGE         the image, e.g. ghcr.io/harleypig/pigify-backend
+#   VERSION       the version tag the release would push
+#   REGISTRY_URL  the registry's base URL (default https://ghcr.io; the test
+#                 points it at a local fake)
+#   PAGE_SIZE     tags per page requested (default 100)
+#
+# Exits 0 when the version is not published, 1 otherwise, with an error
+# annotation saying why.
+
+set -euo pipefail
+
+registry=${REGISTRY_URL:-https://ghcr.io}
+page_size=${PAGE_SIZE:-100}
+
+# A page cap, so a registry that keeps answering with a next page cannot
+# hold the job to its timeout; 50 pages of 100 is far past any package here.
+max_pages=50
+
+repo=${IMAGE#*/}
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+#-----------------------------------------------------------------------------
+refuse() {
+  echo "::error::$1 Refusing to push $IMAGE:$VERSION."
+  exit 1
+}
+
+#-----------------------------------------------------------------------------
+if ! token=$(curl -fsS --max-time 30 \
+  "$registry/token?scope=repository:$repo:pull" | jq -er .token); then
+  refuse "Could not get a pull token for $IMAGE, so whether $VERSION is already published is unknown."
+fi
+
+url="/v2/$repo/tags/list?n=$page_size"
+pages=0
+
+while [[ -n $url ]]; do
+  ((++pages))
+
+  if ((pages > max_pages)); then
+    refuse "The tag list ran past $max_pages pages."
+  fi
+
+  status=$(curl -sS --max-time 30 -D "$work/headers" -o "$work/body" \
+    -w '%{http_code}' -H "Authorization: Bearer $token" \
+    "$registry$url") || status=000
+
+  if [[ $status != 200 ]]; then
+    refuse "The registry answered $status for the tag list of $IMAGE, so whether $VERSION is already published is unknown."
+  fi
+
+  if ! found=$(jq --arg v "$VERSION" \
+    'if (.tags | type) == "array" or .tags == null
+     then (.tags // []) | index($v) != null
+     else error("no tag list") end' "$work/body"); then
+    refuse "The registry's tag list for $IMAGE could not be read."
+  fi
+
+  if [[ $found == true ]]; then
+    refuse "$IMAGE:$VERSION is already published, and a published version is never replaced: cut a new tag for a new image."
+  fi
+
+  # The next page, from a Link header (RFC 5988); only a path on this
+  # registry is followed.
+  url=$(sed -n 's/^[Ll]ink:.*<\([^>]*\)>;[[:space:]]*rel="next".*/\1/p' \
+    "$work/headers" | tr -d '\r')
+
+  if [[ -n $url && $url != /* ]]; then
+    refuse "The registry's next-page link is not a path on it: $url."
+  fi
+done
+
+echo "$IMAGE:$VERSION is not published yet ($pages page(s) of tags read)."
