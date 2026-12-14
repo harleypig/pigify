@@ -15,6 +15,7 @@ import shutil
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
+from unittest import mock
 
 from sqlalchemy import create_engine, select
 
@@ -158,6 +159,30 @@ class CacheCleanupTests(unittest.TestCase):
             )
 
         _run(go())
+
+
+class PeriodicCleanupWiringTests(unittest.IsolatedAsyncioTestCase):
+    """#160 - the loop's name and the function it runs."""
+
+    async def asyncTearDown(self) -> None:
+        await cache_cleanup.stop_periodic_cleanup()
+
+    async def test_loop_purges_every_user_under_its_name(self) -> None:
+        swept = asyncio.Event()
+
+        async def _known_user_ids() -> list[str]:
+            swept.set()
+            return []
+
+        with mock.patch.object(cache_cleanup, "known_user_ids", _known_user_ids):
+            cache_cleanup.start_periodic_cleanup(interval_seconds=3600)
+            task = cache_cleanup._periodic.task
+            assert task is not None
+            self.assertEqual(task.get_name(), "enrichment-cache-cleanup")
+            await asyncio.wait_for(swept.wait(), timeout=5)
+            await cache_cleanup.stop_periodic_cleanup()
+
+        self.assertIsNone(cache_cleanup._periodic.task)
 
 
 if __name__ == "__main__":
