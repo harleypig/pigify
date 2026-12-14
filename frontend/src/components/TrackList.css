@@ -75,6 +75,21 @@
   font-style: normal;
 }
 
+/* Sort-data alerts under the heading: the sort menu's blood-red mono
+   readout, given a line of its own so it stays visible with the menu shut. */
+.track-list-sort-warnings {
+  flex-basis: 100%;
+  /* Wrap within the heading's width rather than widen it, which would push
+     the sort menu onto a line of its own whenever a warning appears. */
+  contain: inline-size;
+}
+
+.track-list-sort-warning {
+  font-family: var(--brand-font-mono);
+  font-size: 0.68rem;
+  color: var(--brand-red-bright);
+}
+
 /* "Edit info" — a small mono accent link that opens the edit-playlist modal. */
 .track-list-edit {
   background: none;
