@@ -99,3 +99,7 @@ Runs on:
   - `component`: `backend` and `frontend`
 
 <!-- END GENERATED CI DESCRIPTION sha256:eea555fe76d1b05a -->
+
+## Keeping the weekly Image scan running
+
+GitHub disables a scheduled workflow in a public repository after 60 days with no repository activity, so the weekly Image scan stops when the repository goes quiet; re-enable it from the Actions tab or with `gh workflow enable image-scan.yml`.
