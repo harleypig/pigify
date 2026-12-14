@@ -3,7 +3,8 @@
 // matches each case the way the filter action does (picomatch with
 // `dot: true`, ANDing a filter's patterns under `predicate-quantifier:
 // every`, ORing them otherwise), so a filter edit that breaks a case fails
-// here before CI trusts it.
+// here before CI trusts it. Also checks that each scan's SCANS line ORs the
+// filters listed for it (`scans`, below).
 //
 // Run: node .github/scripts/path-filters.test.mjs [WORKFLOW]   (needs `npm ci` in
 // frontend/, whose picomatch it borrows; the action bundles picomatch 2,
@@ -77,6 +78,24 @@ const cases = {
   ],
 }
 
+// Each job's scope step turns the filters into scans through its SCANS
+// lines, `name=${{ <filter> == 'true' || ... }}`. These are the filters
+// each scan must OR, so a filter the cases above verify cannot silently
+// drop out of the scan it feeds, and a misspelt filter (an output that
+// does not exist reads as '' and never matches) fails here.
+const scans = {
+  build: {
+    backend: ['backend', 'scanners', 'scripts', 'workflow'],
+    frontend: ['frontend', 'scanners', 'scripts', 'workflow'],
+  },
+  semgrep: {
+    semgrep: ['scanned'],
+  },
+  dast: {
+    dast: ['backend', 'docker', 'frontend', 'scanners', 'scripts', 'workflow', 'zap'],
+  },
+}
+
 //----------------------------------------------------------------------------
 // The filters of each job, keyed by job id: {quantifier, filters: {name:
 // [patterns]}}. Only the subset of YAML the workflow's `filters: |` blocks
@@ -97,8 +116,26 @@ function readFilters(path) {
     const quant = lines[i].match(/^\s+predicate-quantifier:\s*(\S+)/)
 
     if (quant && job) {
-      jobs[job] ??= { quantifier: 'some', filters: {} }
+      jobs[job] ??= { quantifier: 'some', filters: {}, scans: {} }
       jobs[job].quantifier = quant[1]
+      continue
+    }
+
+    const scansBlock = lines[i].match(/^(\s+)SCANS:\s*\|\s*$/)
+
+    if (scansBlock && job) {
+      jobs[job] ??= { quantifier: 'some', filters: {}, scans: {} }
+      const indent = scansBlock[1].length
+
+      for (i++; i < lines.length && lines[i].search(/\S/) > indent; i++) {
+        const scan = lines[i].match(/^\s+([\w-]+)=\$\{\{\s*(.*?)\s*\}\}\s*$/)
+
+        if (!scan) throw new Error(`${path}:${i + 1}: unreadable SCANS line: ${lines[i]}`)
+
+        jobs[job].scans[scan[1]] = scan[2]
+      }
+
+      i--
       continue
     }
 
@@ -106,7 +143,7 @@ function readFilters(path) {
 
     if (!block || !job) continue
 
-    jobs[job] ??= { quantifier: 'some', filters: {} }
+    jobs[job] ??= { quantifier: 'some', filters: {}, scans: {} }
     const indent = block[1].length
     let name = null
 
@@ -186,7 +223,69 @@ for (const [job, list] of Object.entries(cases)) {
   }
 }
 
+//----------------------------------------------------------------------------
+// Each scan's expression must be an OR of `steps.changes.outputs.<filter>
+// == 'true'` terms over exactly the filters listed for it in `scans`.
+const term = /^steps\.changes\.outputs\.([\w-]+) == 'true'$/
+
+for (const [job, want] of Object.entries(scans)) {
+  const got = jobs[job]?.scans ?? {}
+  const used = new Set()
+
+  for (const name of new Set([...Object.keys(want), ...Object.keys(got)])) {
+    if (!(name in got)) {
+      console.log(`FAIL ${job}: scan '${name}' has no SCANS line in the workflow`)
+      failures++
+      continue
+    }
+
+    if (!(name in want)) {
+      console.log(`FAIL ${job}: SCANS line '${name}' has no entry in scans here`)
+      failures++
+      continue
+    }
+
+    const terms = got[name].split(/\s*\|\|\s*/).map((t) => t.match(term))
+
+    if (terms.some((t) => !t)) {
+      console.log(`FAIL ${job}: scan '${name}' is not an OR of filter outputs: ${got[name]}`)
+      failures++
+      continue
+    }
+
+    const filters = terms.map((t) => t[1]).sort()
+    const ok = JSON.stringify(filters) === JSON.stringify([...want[name]].sort())
+
+    filters.forEach((f) => used.add(f))
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${job}: scan ${name} <- ${filters.join(', ')}`)
+
+    if (!ok) {
+      console.log(`     expected: ${[...want[name]].sort().join(', ')}`)
+      failures++
+    }
+
+    for (const f of filters) {
+      if (!(f in (jobs[job]?.filters ?? {})) || f === 'all') {
+        console.log(`FAIL ${job}: scan '${name}' reads '${f}', which is not one of its filters`)
+        failures++
+      }
+    }
+  }
+
+  for (const f of Object.keys(jobs[job]?.filters ?? {})) {
+    if (f !== 'all' && !used.has(f)) {
+      console.log(`FAIL ${job}: filter '${f}' feeds no scan`)
+      failures++
+    }
+  }
+}
+
 for (const job of Object.keys(jobs)) {
+  if (Object.keys(jobs[job].scans).length && !(job in scans)) {
+    console.log(`FAIL ${job}: has SCANS lines but no entry in scans here`)
+    failures++
+  }
+
   if (!(job in cases)) {
     console.log(`FAIL ${job}: has path filters but no cases here`)
     failures++

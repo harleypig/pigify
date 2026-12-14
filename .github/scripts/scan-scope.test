@@ -59,6 +59,11 @@ check "release tag scans everything" "full=true semgrep=true" \
 check "filter failed scans everything" "full=true backend=true frontend=true" \
   SCANS="$two" FILTER_OUTCOME=failure CHANGED=
 
+# A valid count, so only the failed outcome can make this a full run.
+check "filter failed with a valid count scans everything" \
+  "full=true backend=true frontend=true" \
+  SCANS="$two" FILTER_OUTCOME=failure CHANGED=3
+
 check "filter skipped off a tag scans everything" "full=true dast=true" \
   SCANS="dast=false" FILTER_OUTCOME=skipped
 
