@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Tests for release-guard: each case starts a local fake registry in one
+# mode, runs the guard against it, and checks the exit status and the line
+# the guard printed. Needs python3, curl and jq. Run from anywhere; exits
+# non-zero when any case fails.
+
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d)
+server=
+
+#-----------------------------------------------------------------------------
+cleanup() {
+  [[ -z $server ]] || kill "$server" 2> /dev/null || true
+  rm -rf "$work"
+}
+
+trap cleanup EXIT
+
+failures=0
+
+# The fake registry. MODE picks what it serves; the published version is
+# 1.2.3. It answers the token endpoint and /v2/<repo>/tags/list, and only
+# with the token it issued.
+cat > "$work/fake.py" << 'EOF'
+import json, os, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlparse, parse_qs
+
+MODE = os.environ["MODE"]
+PAGES = {
+    "absent": [["0.1.0", "latest"]],
+    "present": [["0.1.0", "1.2.3", "latest"]],
+    "paged": [["0.1.0", "latest"], ["1.2.2", "1.2.3"]],
+    "notags": [None],
+}
+
+class Fake(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, code, body, headers=()):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(code)
+        for name, value in headers:
+            self.send_header(name, value)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        if url.path == "/token":
+            if MODE == "token429":
+                return self.reply(429, {"errors": [{"code": "TOOMANYREQUESTS"}]})
+            if MODE == "tokenbad":
+                return self.reply(200, {})
+            return self.reply(200, {"token": "t"})
+        if self.headers.get("Authorization") != "Bearer t":
+            return self.reply(401, {"errors": [{"code": "UNAUTHORIZED"}]})
+        if not url.path.endswith("/tags/list"):
+            return self.reply(404, {})
+        if MODE == "list429":
+            return self.reply(429, {"errors": [{"code": "TOOMANYREQUESTS"}]})
+        if MODE == "garbage":
+            return self.reply(200, b"<html>not a tag list</html>")
+        if MODE == "loop":
+            return self.reply(200, {"tags": ["0.1.0"]},
+                              [("Link", '<%s>; rel="next"' % self.path)])
+        if MODE == "foreign":
+            return self.reply(200, {"tags": ["0.1.0"]},
+                              [("Link", '<https://elsewhere.example/v2/x/tags/list?last=0.1.0>; rel="next"')])
+        page = int(parse_qs(url.query).get("page", ["0"])[0])
+        pages = PAGES[MODE]
+        headers = []
+        if page + 1 < len(pages):
+            headers.append(("Link", '<%s?n=2&page=%d>; rel="next"' % (url.path, page + 1)))
+        return self.reply(200, {"name": "o/r", "tags": pages[page]}, headers)
+
+httpd = HTTPServer(("127.0.0.1", 0), Fake)
+with open(sys.argv[1], "w") as f:
+    f.write(str(httpd.server_address[1]))
+httpd.serve_forever()
+EOF
+
+#-----------------------------------------------------------------------------
+# check NAME MODE VERSION EXPECTED_EXIT EXPECTED_TEXT
+# EXPECTED_TEXT must appear in what the guard printed.
+check() {
+  local name=$1 mode=$2 version=$3 want_rc=$4 want_text=$5 rc=0 port=
+
+  rm -f "$work/port"
+  MODE=$mode python3 "$work/fake.py" "$work/port" &
+  server=$!
+
+  for _ in $(seq 1 50); do
+    [[ -s $work/port ]] && break
+    sleep 0.1
+  done
+
+  port=$(cat "$work/port")
+
+  env -i PATH="$PATH" IMAGE=ghcr.io/o/r VERSION="$version" \
+    REGISTRY_URL="http://127.0.0.1:$port" \
+    "$here/release-guard" > "$work/out" 2>&1 || rc=$?
+
+  kill "$server" 2> /dev/null || true
+  wait "$server" 2> /dev/null || true
+  server=
+
+  if [[ $rc == "$want_rc" ]] && grep -qF -- "$want_text" "$work/out"; then
+    echo "ok   $name"
+
+  else
+    echo "FAIL $name"
+    echo "     expected: exit $want_rc, output containing: $want_text"
+    echo "     got:      exit $rc, output: $(tr '\n' ' ' < "$work/out")"
+    ((++failures))
+  fi
+}
+
+#-----------------------------------------------------------------------------
+check "an unpublished version goes on" absent 1.2.3 0 "is not published yet"
+check "a published version is refused" present 1.2.3 1 "is already published"
+check "a version on the second page is refused" paged 1.2.3 1 "is already published"
+check "every page is read before going on" paged 9.9.9 0 "2 page(s) of tags read"
+check "a package with no tags goes on" notags 1.2.3 0 "is not published yet"
+check "a token the registry will not give is refused" token429 1.2.3 1 "Could not get a pull token"
+check "a token reply with no token is refused" tokenbad 1.2.3 1 "Could not get a pull token"
+check "a tag-list error is refused" list429 1.2.3 1 "registry answered 429"
+check "an unreadable tag list is refused" garbage 1.2.3 1 "could not be read"
+check "a next-page link off the registry is refused" foreign 1.2.3 1 "not a path on it"
+check "a tag list that never ends is refused" loop 1.2.3 1 "ran past 50 pages"
+
+((failures == 0)) || {
+  echo "$failures case(s) failed"
+  exit 1
+}

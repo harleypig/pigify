@@ -106,6 +106,15 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      # npm ci installs a tree with an invalid peer (a dependency outside
+      # another's declared peer range) without complaint. npm ls fails on
+      # one, but only with --all: at its default depth it checks top-level
+      # packages alone. Its tree listing is dropped; the problems it finds
+      # are on stderr.
+      - name: Check the frontend dependency tree
+        working-directory: frontend
+        run: npm ls --all > /dev/null
+
       - name: Install pre-commit
         timeout-minutes: 2  # slowest 3s
         run: |
@@ -120,19 +129,45 @@ jobs:
       # belongs to its repository. It needs no permission beyond reading
       # public data, so the job's read-only token is enough, and it is given
       # to this step alone rather than to the hooks that run repository code.
+      # The audit reads only the workflow files, which no matrix leg
+      # changes, so it runs on the first leg only (job-index 0, whatever
+      # the Python versions become).
+      #
+      # zizmor skips its online audits without failing when no token
+      # reaches it, so the step proves they ran: zizmor's debug log names
+      # each audit it schedules, the step prints the online ones, and it
+      # fails if known-vulnerable-actions is not among them. The debug log
+      # itself is kept out of the output; the hook's result is printed.
       - name: Audit workflows (zizmor, online)
+        if: ${{ strategy.job-index == 0 }}
         timeout-minutes: 2  # split out of the check hooks below
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          pre-commit run zizmor --all-files
-          --config .pre-commit-config.yaml
+          RUST_LOG: warn,zizmor=debug
+        run: |
+          log="$RUNNER_TEMP/zizmor.log"
+          rc=0
+          pre-commit run zizmor --all-files --verbose \
+            --config .pre-commit-config.yaml > "$log" 2>&1 || rc=$?
+
+          grep -v 'DEBUG' "$log" || true
+
+          online=$(grep -oE 'scheduling (impostor-commit|known-vulnerable-actions|ref-confusion|ref-version-mismatch|stale-action-refs) ' "$log" |
+            cut -d' ' -f2 | sort -u | paste -sd ' ' -) || true
+
+          if [[ $online != *known-vulnerable-actions* ]]; then
+            echo "::error::zizmor ran without its online audits; did the token reach it?"
+            exit 1
+          fi
+
+          echo "zizmor online audits that ran: $online"
+          exit "$rc"
 
       - name: Run check hooks
         timeout-minutes: 5  # slowest 98s
         # no-commit-to-branch is a local developer guard; in CI the checkout
         # legitimately sits on master (on push-to-master runs), so skip it.
-        # zizmor ran in the step above, with its token.
+        # zizmor ran in the step above, with its token, on the first leg.
         env:
           SKIP: no-commit-to-branch,zizmor
         run: >-
@@ -167,8 +202,9 @@ jobs:
         continue-on-error: true
         with:
           # `every`: a file counts only when it matches all of a filter's
-          # patterns, which is what lets a `!` line exclude. So each path is
-          # its own filter, and the scope step ORs them.
+          # patterns. No filter here has a `!` line, so each path is its own
+          # filter and the scope step ORs them; a `!` line added to one
+          # would exclude from it.
           predicate-quantifier: every
           # Each filter's must-catch and may-skip cases are recorded, and
           # re-run by pre-commit on any change here, in
@@ -297,9 +333,10 @@ jobs:
     # OSS image, public registry rule packs, no Semgrep Cloud / token. A
     # reviewed finding is suppressed inline with `# nosemgrep: <rule-id>`
     # plus a reason on the same line. The job always runs (so it reports a
-    # status for the required check) but the scan step only runs when source
-    # changed — a docs-only PR is an instant green no-op. On a release tag
-    # it always scans, since the release job waits on it.
+    # status for the required check) but the scan step only runs when a file
+    # it reads changed, which is every file but a test directory's (the
+    # filter below). On a release tag it always scans, since the release
+    # job waits on it.
     name: Semgrep
     runs-on: ubuntu-latest
     # Slowest healthy run 32s (8 runs, 2026-11-23/24), plus the image pull.
@@ -321,18 +358,21 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         continue-on-error: true
         with:
+          # `every`: a file counts only when it matches all of a filter's
+          # patterns, so the `!` lines below exclude.
+          predicate-quantifier: every
           # Each filter's must-catch and may-skip cases are recorded, and
           # re-run by pre-commit on any change here, in
           # .github/scripts/path-filters.test.mjs. Edit them with the filter.
           filters: |
-            src:
-              - 'backend/**'
-              - 'frontend/**'
-            # The scan's own selection and invocation.
-            workflow:
-              - '.github/workflows/ci.yml'
-              - '.github/scripts/**'
-              - '.github/scanners/**'
+            # What the scan reads: every tracked file but test directories,
+            # which Semgrep's default .semgrepignore leaves out (the repo
+            # has no .semgrepignore of its own). The secrets rules read
+            # docs, config and scripts as well as source, so those count.
+            scanned:
+              - '**'
+              - '!**/test/**'
+              - '!**/tests/**'
             # Counts every changed file, for the scope step's fallback.
             all:
               - '**'
@@ -345,7 +385,7 @@ jobs:
           FILTER_OUTCOME: ${{ steps.changes.outcome }}
           CHANGED: ${{ steps.changes.outputs.all_count }}
           SCANS: |
-            semgrep=${{ steps.changes.outputs.src == 'true' || steps.changes.outputs.workflow == 'true' }}
+            semgrep=${{ steps.changes.outputs.scanned == 'true' }}
         run: .github/scripts/scan-scope
 
       - name: Semgrep scan (ERROR + WARNING gate)
@@ -610,11 +650,22 @@ jobs:
               echo "version=${TAG#frontend/v}" >> "$GITHUB_OUTPUT"
               echo "hash=$(git log -1 --format=%h -- frontend)" >> "$GITHUB_OUTPUT"
               ;;
-            *)
-              echo "::error::Unrecognized release tag: $TAG"
-              exit 1
-              ;;
           esac
+
+      # A published version must not change under the people who pulled it,
+      # so a release whose version is already in the registry stops here,
+      # before anything is built, and a re-run cannot overwrite it.
+      # release-guard, tested by release-guard.test beside it, reads the
+      # package's tag list and goes on only when the version is not in it.
+      # :latest is untouched by this. After a partial push (:<version>
+      # pushed, :latest not), move :latest by hand once logged in to ghcr.io:
+      # docker buildx imagetools create --prefer-index=false --tag <image>:latest <image>:<version>
+      - name: Refuse a version already in the registry
+        timeout-minutes: 2
+        env:
+          IMAGE: ${{ steps.rel.outputs.image }}
+          VERSION: ${{ steps.rel.outputs.version }}
+        run: .github/scripts/release-guard
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         timeout-minutes: 2  # slowest 8s
