@@ -85,6 +85,24 @@ def is_finished(invite: Invite, now: datetime) -> bool:
     return now >= session_end
 
 
+async def _begin_write(session: AsyncSession) -> None:
+    """Open the write transaction now, so the reads that follow sit inside it.
+
+    SQLite's Python driver defers `BEGIN` to the first write, which leaves a
+    preceding SELECT outside the transaction: a row changed by another
+    process between the two is then overwritten from a stale read.
+    `BEGIN IMMEDIATE` also takes the write lock, so that change waits instead.
+    """
+    conn = await session.connection()
+    if conn.dialect.name != "sqlite":
+        return
+    driver = (await conn.get_raw_connection()).driver_connection
+    # `session.connection()` checked it out, so it is never None here.
+    assert driver is not None
+    if not driver.in_transaction:
+        await conn.exec_driver_sql("BEGIN IMMEDIATE")
+
+
 async def replace_refresh_token(
     session: AsyncSession,
     invite_id: int,
@@ -107,6 +125,7 @@ async def replace_refresh_token(
     # sibling issued from the same token (read 2026-12-13):
     # https://developer.spotify.com/documentation/web-api/tutorials/refreshing-tokens
     # Deliberate, but unverified against Spotify (#160 - by-id match).
+    await _begin_write(session)
     holders = (
         await session.execute(
             select(Invite).where(

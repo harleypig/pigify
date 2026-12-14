@@ -246,6 +246,47 @@ class ReplaceRefreshTokenMatchTests(IsolatedDBTestCase):
         self.assertEqual(await _stored_token("refresher"), "own-new")
         self.assertEqual(await _stored_token("sibling"), "sibling-new")
 
+    async def test_holders_are_selected_inside_the_write_transaction(
+        self,
+    ) -> None:
+        """#160 - SQLite opens its transaction at the first write, so a SELECT
+        issued before it reads outside it, and a revoke committed in between
+        would have its token written back."""
+        invite_id = await _seed("refresher", kind="real", refresh_token=_TOKEN)
+        statements: list[str] = []
+
+        async with system_session_scope() as session:
+            conn = await session.connection()
+            driver = (await conn.get_raw_connection()).driver_connection
+            await driver.set_trace_callback(statements.append)
+            await invites_repo.replace_refresh_token(
+                session, invite_id, _TOKEN, "rotated", datetime.now(UTC)
+            )
+            await session.commit()
+            await driver.set_trace_callback(None)
+
+        begin = next(i for i, s in enumerate(statements) if s.startswith("BEGIN"))
+        select_ = next(i for i, s in enumerate(statements) if s.startswith("SELECT"))
+        self.assertLess(begin, select_, statements)
+        self.assertEqual(await _stored_token("refresher"), "rotated")
+
+    async def test_rotation_after_an_earlier_write_in_the_same_session(
+        self,
+    ) -> None:
+        """A transaction the session already opened is reused, not begun
+        again: SQLite refuses a nested `BEGIN`."""
+        invite_id = await _seed("refresher", kind="real", refresh_token=_TOKEN)
+
+        async with system_session_scope() as session:
+            await invites_repo.mark_activated(session, invite_id)
+            await session.flush()
+            await invites_repo.replace_refresh_token(
+                session, invite_id, _TOKEN, "rotated", datetime.now(UTC)
+            )
+            await session.commit()
+
+        self.assertEqual(await _stored_token("refresher"), "rotated")
+
 
 class RevokeClearsTokenTests(IsolatedDBTestCase):
     async def test_repo_revoke_clears_token(self) -> None:
