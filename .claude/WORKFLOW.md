@@ -140,6 +140,12 @@ Check-only hooks run on `git commit` (`.pre-commit-config.yaml`); the
 auto-fixers live in `.pre-commit-config-fix.yaml` and are **not** installed
 on commit. Run the two in the order the pre-commit rule gives.
 
+**Hook repositories are pinned by commit, not by tag.** Each `rev:` in
+both files is a full commit SHA with its tag in a trailing
+`# frozen: <tag>` comment. Update them with
+`pre-commit autoupdate --freeze` (once per file, `--config` naming the
+fix file the second time) so the pin stays a SHA.
+
 **A new worktree needs its dependencies before the first run.** The
 backend and frontend hooks call the project's own tools, so run
 `poetry install` in `backend/` and `npm ci` in `frontend/` first. Without

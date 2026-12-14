@@ -238,7 +238,7 @@ the QA rule names:
 | 3 | Type-check | **Active** — `pyright app` (0 errors; one suppression, a `# type: ignore[arg-type]` in `backend/app/services/recipes.py`), `tsc --noEmit` (no `@ts-` suppressions). |
 | 4 | Code smell / complexity | **Active** — covered by ruff (B/C4/SIM/RUF) + biome recommended. |
 | 5 | Security (SAST/SCA/DAST/secrets) | **Active** — semgrep + osv-scanner + trivy + ZAP baseline in CI; dependabot; gitleaks + detect-private-key in pre-commit. See `.github/`. |
-| 6 | Tests | **Active** — backend pytest, frontend Vitest (jsdom+RTL across every component, plus co-located `*.helpers.ts` pure-helper modules). Count them with `poetry run pytest --collect-only -o addopts= -q` and `npx vitest list --no-static-parse` (one line per test). Plain `npx vitest list` parses files statically and lists a test generated per case (`it.each`, or `it` inside a loop) once, so it undercounts. The vitest count needs the generated changelog in place (`WORKFLOW.md`). e2e via Playwright still planned (TODO.md). |
+| 6 | Tests | **Active** — backend pytest, frontend Vitest (jsdom+RTL across every component, plus co-located `*.helpers.ts` pure-helper modules and the `frontend/scripts/*.test.mjs` tests of the build scripts). Count them with `poetry run pytest --collect-only -o addopts= -q` and `npx vitest list --no-static-parse` (one line per test). Plain `npx vitest list` parses files statically and lists a test generated per case (`it.each`, or `it` inside a loop) once, so it undercounts. The vitest count needs the generated changelog in place (`WORKFLOW.md`). e2e via Playwright still planned (TODO.md). |
 | 7 | UI/UX & accessibility | **Off (manual)** — no automated a11y yet; biome a11y rules cover some. Manual pass during review. |
 | 8 | End-to-end | **Planned** — no Playwright suite yet (TODO.md, *Tests*: *Browser e2e (Playwright)*); exercise critical flows manually. |
 | 9 | Compatibility | **Active** (backend) — Python 3.12/3.14 CI matrix. Single web target otherwise; desktop/mobile are future (see top). |
@@ -247,7 +247,7 @@ the QA rule names:
 | 12 | Build | **Active** — `docker compose build`; `npm run build`; trivy image scan in CI. |
 | 13 | Documentation | **Active** — README + `docs/` + this file; markdownlint (`.markdownlint.json`) wired into pre-commit. The "What's new" changelog is generated on every dev, build, typecheck and test run and never committed, so there is no prep step; see `WORKFLOW.md`. |
 | 14 | Code review | **Off** — solo repo, so no human peer review is required; PRs are self-reviewed (or via the pr-review tooling). |
-| 15 | CI | **Active** — `.github/workflows/ci.yml` runs the above and gates merges. |
+| 15 | CI | **Active** — `.github/workflows/ci.yml` runs the above and gates merges. After `npm ci` it runs `npm ls --all`, so a frontend dependency tree with an invalid peer fails CI; run it locally after changing frontend dependencies. |
 | 16 | Safety | **N/A** — moves no money and controls no device; it changes only the signed-in user's own Spotify library and playlists, at that user's request. |
 
 For the conventions tooling can't enforce (naming, paragraph spacing,
