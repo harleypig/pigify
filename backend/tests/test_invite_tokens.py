@@ -265,9 +265,10 @@ class ReplaceRefreshTokenMatchTests(IsolatedDBTestCase):
             await session.commit()
             await driver.set_trace_callback(None)
 
-        begin = next(i for i, s in enumerate(statements) if s.startswith("BEGIN"))
-        select_ = next(i for i, s in enumerate(statements) if s.startswith("SELECT"))
-        self.assertLess(begin, select_, statements)
+        # IMMEDIATE takes the write lock at BEGIN; a plain BEGIN would leave
+        # the SELECT holding only a read snapshot a revoke can overtake.
+        self.assertEqual(statements[0], "BEGIN IMMEDIATE", statements)
+        self.assertTrue(statements[1].startswith("SELECT"), statements)
         self.assertEqual(await _stored_token("refresher"), "rotated")
 
     async def test_rotation_after_an_earlier_write_in_the_same_session(
