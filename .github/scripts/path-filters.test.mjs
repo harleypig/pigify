@@ -62,6 +62,7 @@ const cases = {
     ['.zap/baseline-rules.tsv', ['scanned']],
     // may skip
     ['backend/tests/test_api_auth.py', []],
+    ['frontend/test/setup.ts', []],
   ],
   dast: [
     // must catch
