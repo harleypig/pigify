@@ -85,11 +85,14 @@ examples/       user-facing copy-paste: image-based docker-compose.yml
   as part of routine work.
 - **Lint + format: Biome** (`npm run check` / `npm run format`) — not
   ESLint/Prettier. **Type check: `tsc --noEmit`** (`npm run typecheck`).
-  **Tests: Vitest** (`npm test`). Biome runs the **recommended** ruleset with
-  no rule overrides; `frontend/biome.json` only excludes `dist` and the
-  generated `src/data/changelog.ts` from lint/format. That file is ignored
-  by git and written by the dev, build, typecheck and test hooks; see
-  `WORKFLOW.md`.
+  **Tests: Vitest** (`npm test`). Biome runs the **recommended** ruleset
+  with no rule overrides in `frontend/biome.json`, which excludes only
+  `dist`, the generated `src/data/changelog.ts` and the generated theme CSS
+  (`src/themes/*.css`) from lint/format. The changelog file is ignored by
+  git and written by the dev, build, typecheck and test hooks; see
+  `WORKFLOW.md`. A rule is switched off at a single site with an inline
+  `// biome-ignore <rule>: <reason>` comment; list them with
+  `git grep -n biome-ignore -- frontend/src`.
 - **Plain CSS**, co-located per component. No Mantine / component
   framework.
 - **All backend calls go through `/api`**, proxied by Vite in dev and by
@@ -198,13 +201,13 @@ the QA rule names:
 | # | Dimension | Status |
 |---|-----------|--------|
 | 1 | Format | **Active** — `ruff format` (backend), `biome` (frontend). |
-| 2 | Lint | **Active** — `ruff check`, `biome check` (recommended set, no rule overrides). |
+| 2 | Lint | **Active** — `ruff check`, `biome check` (recommended set, no rule overrides in config). Single sites are suppressed inline; list them with `git grep -n noqa -- backend/app` and `git grep -n biome-ignore -- frontend/src`. |
 | 3 | Type-check | **Active** — `pyright app` (0 errors; one suppression, a `# type: ignore[arg-type]` in `backend/app/services/recipes.py`), `tsc --noEmit` (no `@ts-` suppressions). |
 | 4 | Code smell / complexity | **Active** — covered by ruff (B/C4/SIM/RUF) + biome recommended. |
 | 5 | Security (SAST/SCA/DAST/secrets) | **Active** — semgrep + osv-scanner + trivy + ZAP baseline in CI; dependabot; gitleaks + detect-private-key in pre-commit. See `.github/`. |
 | 6 | Tests | **Active** — backend pytest, frontend Vitest (jsdom+RTL across every component except `EditPlaylistInfo` and `OwnerThemeToggle`, which have no test, plus co-located `*.helpers.ts` pure-helper modules). Count them with `poetry run pytest --collect-only -o addopts= -q` and `npx vitest list` (one line per test). e2e via Playwright still planned (TODO.md). |
 | 7 | UI/UX & accessibility | **Off (manual)** — no automated a11y yet; biome a11y rules cover some. Manual pass during review. |
-| 8 | End-to-end | **Planned** — no Playwright suite yet; exercise critical flows manually. |
+| 8 | End-to-end | **Planned** — no Playwright suite yet (TODO.md, *Tests*: *Browser e2e (Playwright)*); exercise critical flows manually. |
 | 9 | Compatibility | **Active** (backend) — Python 3.12/3.14 CI matrix. Single web target otherwise; desktop/mobile are future (see top). |
 | 10 | Performance & load | **Missing** — nothing measures latency, throughput or load, and no decision has been taken on whether to. |
 | 11 | Reliability & observability | **Missing** — `/health` + `/api/health/db` liveness only; no metrics or alerting, and no decision has been taken on them. |
