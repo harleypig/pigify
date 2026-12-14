@@ -53,7 +53,9 @@ npm run generate:themes      # writes src/themes/<name>.css
 ```
 
 This runs automatically on `npm run dev` / `npm run build` (the
-`predev` / `prebuild` hooks), the same pattern as the generated changelog.
+`predev` / `prebuild` hooks). Unlike the generated changelog, which git
+ignores, the generated CSS is committed: commit it with the `.theme.yaml`
+it came from.
 No YAML parser ships to the client — compilation is build-time only. The dark
 and light themes are authored this way; their `.theme.yaml` files are the
 source of truth and the `.css` files are generated (do not hand-edit the

@@ -85,11 +85,14 @@ examples/       user-facing copy-paste: image-based docker-compose.yml
   as part of routine work.
 - **Lint + format: Biome** (`npm run check` / `npm run format`) — not
   ESLint/Prettier. **Type check: `tsc --noEmit`** (`npm run typecheck`).
-  **Tests: Vitest** (`npm test`). Biome runs the **recommended** ruleset with
-  no rule overrides; `frontend/biome.json` only excludes `dist` and the
-  generated `src/data/changelog.ts` from lint/format. That file is ignored
-  by git and written by the dev, build, typecheck and test hooks; see
-  `WORKFLOW.md`.
+  **Tests: Vitest** (`npm test`). Biome runs the **recommended** ruleset
+  with no rule overrides in `frontend/biome.json`, which excludes only
+  `dist`, the generated `src/data/changelog.ts` and the generated theme CSS
+  (`src/themes/*.css`) from lint/format. The changelog file is ignored by
+  git and written by the dev, build, typecheck and test hooks; see
+  `WORKFLOW.md`. A rule is switched off at a single site with an inline
+  `// biome-ignore <rule>: <reason>` comment; list them with
+  `git grep -n biome-ignore -- frontend/src`.
 - **Plain CSS**, co-located per component. No Mantine / component
   framework.
 - **All backend calls go through `/api`**, proxied by Vite in dev and by
@@ -185,6 +188,39 @@ decision. A release is a tag, never an edit to a version file.
   only the image whose stream matches the tag (`:<version>` + `:latest`);
   a merge without a tag rebuilds nothing. The `Build` job still validates
   and scans both images on every PR.
+- **Before pushing a `backend/v*` or `frontend/v*` tag, scan `master` by
+  hand and tag only on green.** A pushed tag is never moved, so a
+  base-image advisory the release job's scan finds after the push costs a
+  version number: `backend/v0.4.1` published no image (#165).
+
+  ```bash
+  gh workflow run image-scan.yml --repo harleypig/pigify --ref master
+  gh run list --repo harleypig/pigify --workflow image-scan.yml \
+    --event workflow_dispatch --limit 1 --json databaseId,headSha
+  gh run watch <databaseId> --repo harleypig/pigify --exit-status
+  ```
+
+  Green means the run concludes `success` with both matrix legs
+  (*Scan image (backend)*, *Scan image (frontend)*) green, and its
+  `headSha` is the commit about to be tagged. Tag the same day: the base
+  image and the vulnerability database both move.
+- **A version already in the registry is never pushed again.** The release
+  job's *Refuse a version already in the registry* step
+  (`.github/scripts/release-guard`) reads the image's tag list from
+  ghcr.io and stops the release, before anything is built, when the
+  version is there. It also stops on anything it cannot confirm: a
+  registry error, an unreadable reply, or a private or missing package,
+  which includes the first release of a brand-new image. So a re-run of a
+  release that already pushed `:<version>` is refused. If that earlier run
+  stopped before moving `:latest`, move it by hand once logged in to
+  ghcr.io, with the command in the comment above that step in
+  `.github/workflows/ci.yml`:
+
+  ```bash
+  docker buildx imagetools create --prefer-index=false \
+    --tag <image>:latest <image>:<version>
+  ```
+
 - The About card (Settings › About) shows each component's version + hash
   from these — `GET /api/version` for the backend, the `__APP_VERSION__` /
   `__GIT_HASH__` build-time globals for the frontend.
@@ -198,20 +234,20 @@ the QA rule names:
 | # | Dimension | Status |
 |---|-----------|--------|
 | 1 | Format | **Active** — `ruff format` (backend), `biome` (frontend). |
-| 2 | Lint | **Active** — `ruff check`, `biome check` (recommended set, no rule overrides). |
+| 2 | Lint | **Active** — `ruff check`, `biome check` (recommended set, no rule overrides in config). Single sites are suppressed inline; list them with `git grep -n noqa -- backend/app` and `git grep -n biome-ignore -- frontend/src`. |
 | 3 | Type-check | **Active** — `pyright app` (0 errors; one suppression, a `# type: ignore[arg-type]` in `backend/app/services/recipes.py`), `tsc --noEmit` (no `@ts-` suppressions). |
 | 4 | Code smell / complexity | **Active** — covered by ruff (B/C4/SIM/RUF) + biome recommended. |
 | 5 | Security (SAST/SCA/DAST/secrets) | **Active** — semgrep + osv-scanner + trivy + ZAP baseline in CI; dependabot; gitleaks + detect-private-key in pre-commit. See `.github/`. |
-| 6 | Tests | **Active** — backend pytest, frontend Vitest (jsdom+RTL across every component except `EditPlaylistInfo` and `OwnerThemeToggle`, which have no test, plus co-located `*.helpers.ts` pure-helper modules). Count them with `poetry run pytest --collect-only -o addopts= -q` and `npx vitest list` (one line per test). e2e via Playwright still planned (TODO.md). |
+| 6 | Tests | **Active** — backend pytest, frontend Vitest (jsdom+RTL across every component, plus co-located `*.helpers.ts` pure-helper modules and the `frontend/scripts/*.test.mjs` tests of the build scripts). Count them with `poetry run pytest --collect-only -o addopts= -q` and `npx vitest list --no-static-parse` (one line per test). Plain `npx vitest list` parses files statically and lists a test generated per case (`it.each`, or `it` inside a loop) once, so it undercounts. The vitest count needs the generated changelog in place (`WORKFLOW.md`). e2e via Playwright still planned (TODO.md). |
 | 7 | UI/UX & accessibility | **Off (manual)** — no automated a11y yet; biome a11y rules cover some. Manual pass during review. |
-| 8 | End-to-end | **Planned** — no Playwright suite yet; exercise critical flows manually. |
+| 8 | End-to-end | **Planned** — no Playwright suite yet (TODO.md, *Tests*: *Browser e2e (Playwright)*); exercise critical flows manually. |
 | 9 | Compatibility | **Active** (backend) — Python 3.12/3.14 CI matrix. Single web target otherwise; desktop/mobile are future (see top). |
 | 10 | Performance & load | **Missing** — nothing measures latency, throughput or load, and no decision has been taken on whether to. |
 | 11 | Reliability & observability | **Missing** — `/health` + `/api/health/db` liveness only; no metrics or alerting, and no decision has been taken on them. |
 | 12 | Build | **Active** — `docker compose build`; `npm run build`; trivy image scan in CI. |
 | 13 | Documentation | **Active** — README + `docs/` + this file; markdownlint (`.markdownlint.json`) wired into pre-commit. The "What's new" changelog is generated on every dev, build, typecheck and test run and never committed, so there is no prep step; see `WORKFLOW.md`. |
 | 14 | Code review | **Off** — solo repo, so no human peer review is required; PRs are self-reviewed (or via the pr-review tooling). |
-| 15 | CI | **Active** — `.github/workflows/ci.yml` runs the above and gates merges. |
+| 15 | CI | **Active** — `.github/workflows/ci.yml` runs the above and gates merges. After `npm ci` it runs `npm ls --all`, so a frontend dependency tree with an invalid peer fails CI; run it locally after changing frontend dependencies. |
 | 16 | Safety | **N/A** — moves no money and controls no device; it changes only the signed-in user's own Spotify library and playlists, at that user's request. |
 
 For the conventions tooling can't enforce (naming, paragraph spacing,

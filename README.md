@@ -89,4 +89,4 @@ on `v*` tags.
 
 ## License
 
-MIT
+MIT; the full text is in [`LICENSE`](LICENSE).

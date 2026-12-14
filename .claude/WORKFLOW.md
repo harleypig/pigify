@@ -128,11 +128,23 @@ branch names that branch's commits, which the squash merge replaces. The
 image build has no git history, so the released image lists the manual
 entries only.
 
+**Until a hook has written it once, a bare `npx tsc` or `npx vitest`
+fails.** In a fresh checkout or worktree `src/data/changelog.ts` does not
+exist: `tsc` reports `Cannot find module '../data/changelog'` and vitest
+fails the test files that import it. Run one of the npm scripts above, or
+`npm run generate:changelog`, before calling either tool directly.
+
 ## Pre-commit
 
 Check-only hooks run on `git commit` (`.pre-commit-config.yaml`); the
 auto-fixers live in `.pre-commit-config-fix.yaml` and are **not** installed
 on commit. Run the two in the order the pre-commit rule gives.
+
+**Hook repositories are pinned by commit, not by tag.** Each `rev:` in
+both files is a full commit SHA with its tag in a trailing
+`# frozen: <tag>` comment. Update them with
+`pre-commit autoupdate --freeze` (once per file, `--config` naming the
+fix file the second time) so the pin stays a SHA.
 
 **A new worktree needs its dependencies before the first run.** The
 backend and frontend hooks call the project's own tools, so run
@@ -155,6 +167,15 @@ poetry run python -m app.db.cli upgrade-user <spotify_id>
 poetry run alembic -c migrations/system/alembic.ini revision -m "msg"
 poetry run alembic -c migrations/user/alembic.ini revision -m "msg"
 ```
+
+**A hand-run against the system configuration acts on the real system
+DB.** `alembic -c migrations/system/alembic.ini <command>` resolves its
+target the way the app does: `SYSTEM_DATABASE_URL` when set, otherwise
+`pigify.db` under `DATA_DIR` (by default `docker/data/` in the checkout,
+where local non-Docker development keeps its data). So a hand-run
+`downgrade` there changes real data; back the file up first. The user
+configuration has no default target and refuses to run without
+`-x url=<database url>`.
 
 ## Branching & commits
 
