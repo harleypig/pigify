@@ -7,9 +7,16 @@
 default_language_version:
   node: system
 
+# Each hook repository is pinned to a full commit SHA, with its tag in the
+# trailing `frozen:` comment (the form `pre-commit autoupdate --freeze`
+# writes and reads), as the workflows pin their actions: a tag can be moved
+# to other code, a commit cannot. Nothing here pins what a hook's own
+# environment installs: pre-commit has no hash-checked install, so the
+# Python and Node hooks resolve their dependencies from the index, and only
+# gitleaks (a Go build, checked against its go.sum) is hash-verified.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
       - id: check-yaml
       - id: check-toml
@@ -26,14 +33,14 @@ repos:
   # Secret scanning of staged content at commit time (full-history scanning
   # is the security-scan skill's job). Verified clean on the repo.
   - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.30.1
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1
     hooks:
       - id: gitleaks
 
   # Markdown lint (uses the repo-local .markdownlint.json). The fixing
   # counterpart (markdownlint-fix) lives in .pre-commit-config-fix.yaml.
   - repo: https://github.com/igorshubovych/markdownlint-cli
-    rev: v0.48.0
+    rev: e72a3ca1632f0b11a07d171449fe447a7ff6795e  # frozen: v0.48.0
     hooks:
       - id: markdownlint
 
@@ -41,7 +48,7 @@ repos:
   # persistence, unpinned actions, cache poisoning, ...). Check-only; runs
   # offline unless a GitHub token is in the environment.
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: v1.33.1
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8  # frozen: v1.33.1
     hooks:
       - id: zizmor
 
