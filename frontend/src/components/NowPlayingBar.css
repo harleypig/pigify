@@ -122,16 +122,16 @@
     box-shadow 0.2s;
 }
 
-.now-playing-btn:hover:not(:disabled) {
-  background-color: var(--brand-accent-bright);
-  transform: scale(1.08);
-  box-shadow: 0 0 16px rgba(var(--brand-accent-rgb), 0.7);
-}
-
 .now-playing-btn:disabled {
   opacity: 0.4;
   cursor: default;
   box-shadow: none;
+}
+
+.now-playing-btn:hover:not(:disabled) {
+  background-color: var(--brand-accent-bright);
+  transform: scale(1.08);
+  box-shadow: 0 0 16px rgba(var(--brand-accent-rgb), 0.7);
 }
 
 /* Secondary transport buttons — ghost until they light blue on hover. */
@@ -152,14 +152,14 @@
     background-color 0.15s;
 }
 
-.now-playing-ctrl-btn:hover:not(:disabled) {
-  color: var(--brand-accent-bright);
-  background: rgba(var(--brand-accent-rgb), 0.12);
-}
-
 .now-playing-ctrl-btn:disabled {
   opacity: 0.3;
   cursor: default;
+}
+
+.now-playing-ctrl-btn:hover:not(:disabled) {
+  color: var(--brand-accent-bright);
+  background: rgba(var(--brand-accent-rgb), 0.12);
 }
 
 /* ── Device popup: "play on…" ── */

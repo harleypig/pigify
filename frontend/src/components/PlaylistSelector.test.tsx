@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const getPlaylists = vi.fn();
 vi.mock("../services/api", () => ({
@@ -23,10 +23,6 @@ const playlist = {
 };
 
 describe("PlaylistSelector", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("renders the loaded playlists", async () => {
     getPlaylists.mockResolvedValue([playlist]);
 

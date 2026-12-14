@@ -16,10 +16,10 @@ const HEADER = `// AUTO-GENERATED FILE. Do not edit by hand, and do not commit i
 // every \`npm run dev\`, \`build\`, \`typecheck\` and \`test\`.
 `;
 
-function git(args) {
+function git(args, cwd) {
   try {
     return execFileSync("git", args, {
-      cwd: REPO_DIR,
+      cwd,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     }).trim();
@@ -39,8 +39,15 @@ function loadManual() {
   }
 }
 
-function listVersionTags() {
-  const out = git(["tag", "--list", "v*", "--sort=-creatordate"]);
+// Tags are per component (frontend/v*, backend/v*); this changelog is the
+// frontend's, so only its own tags mark a release.
+const TAG_PREFIX = "frontend/v";
+
+export function listVersionTags(cwd = REPO_DIR) {
+  const out = git(
+    ["tag", "--list", `${TAG_PREFIX}*`, "--sort=-creatordate"],
+    cwd,
+  );
   if (!out) return [];
   return out
     .split("\n")
@@ -48,8 +55,8 @@ function listVersionTags() {
     .filter(Boolean);
 }
 
-function tagDate(tag) {
-  const out = git(["log", "-1", "--format=%cs", tag]);
+function tagDate(tag, cwd) {
+  const out = git(["log", "-1", "--format=%cs", tag], cwd);
   return out || "";
 }
 
@@ -81,9 +88,9 @@ function cleanSubject(subject) {
   return s;
 }
 
-function commitsBetween(from, to) {
+function commitsBetween(from, to, cwd) {
   const range = from ? `${from}..${to}` : to;
-  const out = git(["log", range, "--no-merges", "--pretty=%s"]);
+  const out = git(["log", range, "--no-merges", "--pretty=%s"], cwd);
   if (!out) return [];
   const seen = new Set();
   const result = [];
@@ -101,18 +108,18 @@ function commitsBetween(from, to) {
   return result;
 }
 
-function buildAutoEntries() {
-  const tags = listVersionTags(); // newest first
+export function buildAutoEntries(cwd = REPO_DIR) {
+  const tags = listVersionTags(cwd); // newest first
   const entries = [];
 
   // Unreleased: commits since the newest tag (or all commits if no tags).
   // Cap the list so tagless checkouts don't flood the About tab with the
   // entire repo history.
   const UNRELEASED_MAX = 25;
-  const head = git(["rev-parse", "HEAD"]);
+  const head = git(["rev-parse", "HEAD"], cwd);
   if (head) {
     const newest = tags[0];
-    const unreleased = commitsBetween(newest, "HEAD");
+    const unreleased = commitsBetween(newest, "HEAD", cwd);
     if (unreleased.length > 0) {
       const truncated = unreleased.length > UNRELEASED_MAX;
       const trimmed = truncated
@@ -134,10 +141,10 @@ function buildAutoEntries() {
   for (let i = 0; i < tags.length; i++) {
     const tag = tags[i];
     const prev = tags[i + 1]; // older tag (list is newest-first)
-    const highlights = commitsBetween(prev, tag);
+    const highlights = commitsBetween(prev, tag, cwd);
     entries.push({
-      version: tag.replace(/^v/, ""),
-      date: tagDate(tag),
+      version: tag.slice(TAG_PREFIX.length),
+      date: tagDate(tag, cwd),
       highlights,
     });
   }
@@ -210,4 +217,10 @@ function main() {
   );
 }
 
-main();
+// Run only as a script, so the test can import the functions above.
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  main();
+}

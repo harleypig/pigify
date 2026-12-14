@@ -75,6 +75,27 @@
   font-style: normal;
 }
 
+/* Sort-data alerts under the heading: the sort menu's blood-red mono
+   readout, given a line of its own so it stays visible with the menu shut. */
+.track-list-sort-warnings {
+  flex-basis: 100%;
+  /* Wrap within the heading's width rather than widen it, which would push
+     the sort menu onto a line of its own whenever a warning appears. */
+  contain: inline-size;
+}
+
+/* Empty, it leaves the flex flow (so it adds no wrapped line or gap) but
+   stays in the accessibility tree, unlike display: none. */
+.track-list-sort-warnings:empty {
+  position: absolute;
+}
+
+.track-list-sort-warning {
+  font-family: var(--brand-font-mono);
+  font-size: 0.68rem;
+  color: var(--brand-red-bright);
+}
+
 /* "Edit info" — a small mono accent link that opens the edit-playlist modal. */
 .track-list-edit {
   background: none;
@@ -123,19 +144,11 @@
   font-weight: 700;
   box-shadow: 0 0 10px rgba(var(--brand-accent-rgb), 0.35);
 }
-.track-list-play:hover:not(:disabled) {
-  background: var(--brand-accent-bright);
-  box-shadow: 0 0 14px rgba(var(--brand-accent-rgb), 0.5);
-}
 
 .track-list-queue {
   background: transparent;
   border: 1px solid rgba(var(--brand-accent-rgb), 0.5);
   color: var(--brand-accent-bright);
-}
-.track-list-queue:hover:not(:disabled) {
-  background: rgba(var(--brand-accent-rgb), 0.12);
-  border-color: var(--brand-accent);
 }
 
 .track-list-play:disabled,
@@ -143,6 +156,16 @@
   opacity: 0.45;
   cursor: default;
   box-shadow: none;
+}
+
+.track-list-play:hover:not(:disabled) {
+  background: var(--brand-accent-bright);
+  box-shadow: 0 0 14px rgba(var(--brand-accent-rgb), 0.5);
+}
+
+.track-list-queue:hover:not(:disabled) {
+  background: rgba(var(--brand-accent-rgb), 0.12);
+  border-color: var(--brand-accent);
 }
 
 /* ── Column header row: mono labels aligned to the rows via --tl-cols ── */
@@ -416,9 +439,6 @@
     opacity 0.15s,
     background-color 0.15s;
 }
-.track-item:hover .track-info-btn {
-  opacity: 0.9;
-}
 .track-info-btn:hover {
   color: var(--brand-accent-bright);
   background: rgba(var(--brand-accent-rgb), 0.12);
@@ -428,6 +448,9 @@
   outline: 2px solid var(--brand-accent);
   outline-offset: 1px;
   opacity: 1;
+}
+.track-item:hover .track-info-btn {
+  opacity: 0.9;
 }
 
 /* ── States: mono "equipment label" voice ── */

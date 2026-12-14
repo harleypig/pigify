@@ -19,13 +19,6 @@
     transform 0.15s ease;
 }
 
-.heart-btn:hover:not(:disabled) {
-  color: var(--heart-liked-color);
-  /* A faint bloom as the control lights up under the cursor. */
-  text-shadow: 0 0 8px rgba(var(--brand-red-rgb), 0.45);
-  transform: scale(1.15);
-}
-
 /* Loved = lit LED: fluorescent red with a steady day-glo glow. */
 .heart-btn.is-loved {
   color: var(--heart-liked-color);
@@ -43,6 +36,13 @@
 
 .heart-btn:disabled {
   cursor: not-allowed;
+}
+
+.heart-btn:hover:not(:disabled) {
+  color: var(--heart-liked-color);
+  /* A faint bloom as the control lights up under the cursor. */
+  text-shadow: 0 0 8px rgba(var(--brand-red-rgb), 0.45);
+  transform: scale(1.15);
 }
 
 .heart-sm {

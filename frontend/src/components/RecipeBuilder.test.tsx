@@ -145,7 +145,6 @@ function renderBuilder(
 
 describe("RecipeBuilder", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     localStorage.clear();
     getSortFields.mockResolvedValue({ fields });
     getCurrentUser.mockResolvedValue({

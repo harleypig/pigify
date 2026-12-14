@@ -80,15 +80,15 @@
   font-weight: 700;
 }
 
+.sp-font:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .sp-close:hover:not(:disabled),
 .sp-font:hover:not(:disabled) {
   color: var(--brand-accent-bright);
   background: rgba(var(--brand-accent-rgb), 0.12);
-}
-
-.sp-font:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 
 .sp-tabs {
