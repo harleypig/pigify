@@ -128,6 +128,12 @@ branch names that branch's commits, which the squash merge replaces. The
 image build has no git history, so the released image lists the manual
 entries only.
 
+**Until a hook has written it once, a bare `npx tsc` or `npx vitest`
+fails.** In a fresh checkout or worktree `src/data/changelog.ts` does not
+exist: `tsc` reports `Cannot find module '../data/changelog'` and vitest
+fails the test files that import it. Run one of the npm scripts above, or
+`npm run generate:changelog`, before calling either tool directly.
+
 ## Pre-commit
 
 Check-only hooks run on `git commit` (`.pre-commit-config.yaml`); the
