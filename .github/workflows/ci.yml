@@ -297,9 +297,10 @@ jobs:
     # OSS image, public registry rule packs, no Semgrep Cloud / token. A
     # reviewed finding is suppressed inline with `# nosemgrep: <rule-id>`
     # plus a reason on the same line. The job always runs (so it reports a
-    # status for the required check) but the scan step only runs when source
-    # changed — a docs-only PR is an instant green no-op. On a release tag
-    # it always scans, since the release job waits on it.
+    # status for the required check) but the scan step only runs when a file
+    # it reads changed, which is every file but a test directory's (the
+    # filter below). On a release tag it always scans, since the release
+    # job waits on it.
     name: Semgrep
     runs-on: ubuntu-latest
     # Slowest healthy run 32s (8 runs, 2026-11-23/24), plus the image pull.
@@ -321,18 +322,21 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         continue-on-error: true
         with:
+          # `every`: a file counts only when it matches all of a filter's
+          # patterns, so the `!` lines below exclude.
+          predicate-quantifier: every
           # Each filter's must-catch and may-skip cases are recorded, and
           # re-run by pre-commit on any change here, in
           # .github/scripts/path-filters.test.mjs. Edit them with the filter.
           filters: |
-            src:
-              - 'backend/**'
-              - 'frontend/**'
-            # The scan's own selection and invocation.
-            workflow:
-              - '.github/workflows/ci.yml'
-              - '.github/scripts/**'
-              - '.github/scanners/**'
+            # What the scan reads: every tracked file but test directories,
+            # which Semgrep's default .semgrepignore leaves out (the repo
+            # has no .semgrepignore of its own). The secrets rules read
+            # docs, config and scripts as well as source, so those count.
+            scanned:
+              - '**'
+              - '!**/test/**'
+              - '!**/tests/**'
             # Counts every changed file, for the scope step's fallback.
             all:
               - '**'
@@ -345,7 +349,7 @@ jobs:
           FILTER_OUTCOME: ${{ steps.changes.outcome }}
           CHANGED: ${{ steps.changes.outputs.all_count }}
           SCANS: |
-            semgrep=${{ steps.changes.outputs.src == 'true' || steps.changes.outputs.workflow == 'true' }}
+            semgrep=${{ steps.changes.outputs.scanned == 'true' }}
         run: .github/scripts/scan-scope
 
       - name: Semgrep scan (ERROR + WARNING gate)

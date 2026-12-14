@@ -45,15 +45,22 @@ const cases = {
     ['README.md', []],
   ],
   semgrep: [
-    // must catch
-    ['backend/app/main.py', ['src']],
-    ['frontend/src/App.tsx', ['src']],
-    ['.github/workflows/ci.yml', ['workflow']],
-    ['.github/scripts/scan-scope', ['workflow']],
-    ['.github/scanners/Dockerfile', ['workflow']],
+    // must catch: Semgrep reads every tracked file but test directories
+    ['backend/app/main.py', ['scanned']],
+    ['frontend/src/App.tsx', ['scanned']],
+    ['frontend/src/App.test.tsx', ['scanned']],
+    ['.github/workflows/ci.yml', ['scanned']],
+    ['.github/scripts/scan-scope', ['scanned']],
+    ['.github/scanners/Dockerfile', ['scanned']],
+    ['docker/docker-compose.yml', ['scanned']],
+    ['scripts/setup-ssl.sh', ['scanned']],
+    ['examples/docker-compose.yml', ['scanned']],
+    ['.env.example', ['scanned']],
+    ['README.md', ['scanned']],
+    ['docs/CI.md', ['scanned']],
+    ['.zap/baseline-rules.tsv', ['scanned']],
     // may skip
-    ['docs/CI.md', []],
-    ['.zap/baseline-rules.tsv', []],
+    ['backend/tests/test_api_auth.py', []],
   ],
   dast: [
     // must catch
