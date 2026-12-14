@@ -84,6 +84,12 @@
   contain: inline-size;
 }
 
+/* Empty, it leaves the flex flow (so it adds no wrapped line or gap) but
+   stays in the accessibility tree, unlike display: none. */
+.track-list-sort-warnings:empty {
+  position: absolute;
+}
+
 .track-list-sort-warning {
   font-family: var(--brand-font-mono);
   font-size: 0.68rem;

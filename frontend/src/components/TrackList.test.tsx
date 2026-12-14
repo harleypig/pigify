@@ -329,7 +329,23 @@ describe("TrackList", () => {
     });
 
     it("keeps the warning in view with the sort menu closed", async () => {
-      hydrateTracks.mockRejectedValue(
+      let fail: (e: unknown) => void = () => {};
+      hydrateTracks.mockReturnValue(
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+      );
+
+      render(<TrackList playlistId="pl1" onTrackSelect={vi.fn()} />);
+      await vi.waitFor(() => expect(hydrateTracks).toHaveBeenCalled());
+
+      // The live region is in place, empty, before the warning arrives, so
+      // a screen reader announces the change rather than missing a region
+      // that appeared with its text already in it.
+      const status = screen.getByRole("status");
+      expect(status).toBeEmptyDOMElement();
+
+      fail(
         httpError(
           429,
           { detail: "Too many requests; try again in 30 seconds." },
@@ -337,12 +353,12 @@ describe("TrackList", () => {
         ),
       );
 
-      render(<TrackList playlistId="pl1" onTrackSelect={vi.fn()} />);
-
-      const status = await screen.findByRole("status");
-      expect(status).toHaveTextContent(
-        "⚠ Failed to fetch extra data for sort: Too many requests; try again in 30 seconds.",
+      await vi.waitFor(() =>
+        expect(status).toHaveTextContent(
+          "⚠ Failed to fetch extra data for sort: Too many requests; try again in 30 seconds.",
+        ),
       );
+      expect(screen.getByRole("status")).toBe(status);
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
@@ -361,7 +377,7 @@ describe("TrackList", () => {
         expect(screen.queryByText(/loading sort data/)).not.toBeInTheDocument(),
       );
 
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
     });
   });
 });
