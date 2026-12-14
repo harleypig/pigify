@@ -5,6 +5,11 @@ name: Image scan
 # but a new CVE in a base image or a Debian package changes no file here, so
 # without this it first shows up as a red Build on an unrelated pull
 # request. A finding here fails this run, on its own.
+#
+# GitHub disables a public repository's scheduled workflows after 60 days
+# with no repository activity, so this scan stops exactly when the repository
+# goes quiet. Re-enable it from the Actions tab or with
+# `gh workflow enable image-scan.yml`.
 on:
   schedule:
     # Mondays 06:17 UTC: weekly, and off the hour, when scheduled runs queue.
