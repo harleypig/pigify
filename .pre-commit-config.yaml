@@ -135,6 +135,8 @@ repos:
         name: vitest (frontend unit tests)
         entry: bash -c 'cd frontend && npm test'
         language: system
-        files: ^frontend/.*\.(ts|tsx)$
+        # .mjs too: the frontend's scripts (the changelog generator, which
+        # every test run executes first) are .mjs, and are tested here.
+        files: ^frontend/.*\.(ts|tsx|mjs)$
         pass_filenames: false
         verbose: true
