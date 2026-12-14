@@ -36,7 +36,6 @@ const recipe = {
 
 describe("RecipesSidebar", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     list.mockResolvedValue([recipe]);
     play.mockResolvedValue({ track_count: 10 });
     remove.mockResolvedValue([]);

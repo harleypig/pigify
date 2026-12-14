@@ -125,7 +125,6 @@ function renderPanel(overrides?: {
 
 describe("SettingsPanel", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     getFavoritesStatus.mockResolvedValue(favoritesStatus);
     syncFavorites.mockResolvedValue(syncSummary);
     updateFavoritesSettings.mockResolvedValue({

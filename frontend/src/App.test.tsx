@@ -40,7 +40,6 @@ import App from "./App";
 
 describe("App (mount smoke)", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     localStorage.clear();
   });
 

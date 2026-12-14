@@ -60,7 +60,6 @@ const TRACKS: Track[] = [
 
 describe("TrackList", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     // Column visibility persists to localStorage; clear it so each test
     // starts from the default (all columns shown).
     localStorage.clear();

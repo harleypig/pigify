@@ -50,7 +50,6 @@ const playbackState = (playing: boolean) => ({
 
 describe("NowPlayingBar", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     getPlaybackState.mockResolvedValue(null);
     playTrack.mockResolvedValue(undefined);
     pausePlayback.mockResolvedValue(undefined);

@@ -24,7 +24,6 @@ const detail = {
 
 describe("TrackInfoPanel", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     localStorage.clear();
     getTrackDetail.mockResolvedValue(detail);
   });

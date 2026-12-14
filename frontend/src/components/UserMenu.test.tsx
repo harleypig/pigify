@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import UserMenu from "./UserMenu";
 
 describe("UserMenu", () => {
@@ -10,10 +10,6 @@ describe("UserMenu", () => {
     onOpenSettings: vi.fn(),
     onLogout: vi.fn(),
   };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
 
   it("renders the label and stays closed initially", () => {
     render(<UserMenu {...baseProps} />);
