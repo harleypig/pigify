@@ -193,8 +193,9 @@ jobs:
         continue-on-error: true
         with:
           # `every`: a file counts only when it matches all of a filter's
-          # patterns, which is what lets a `!` line exclude. So each path is
-          # its own filter, and the scope step ORs them.
+          # patterns. No filter here has a `!` line, so each path is its own
+          # filter and the scope step ORs them; a `!` line added to one
+          # would exclude from it.
           predicate-quantifier: every
           # Each filter's must-catch and may-skip cases are recorded, and
           # re-run by pre-commit on any change here, in
@@ -639,10 +640,6 @@ jobs:
               echo "image=ghcr.io/harleypig/pigify-frontend" >> "$GITHUB_OUTPUT"
               echo "version=${TAG#frontend/v}" >> "$GITHUB_OUTPUT"
               echo "hash=$(git log -1 --format=%h -- frontend)" >> "$GITHUB_OUTPUT"
-              ;;
-            *)
-              echo "::error::Unrecognized release tag: $TAG"
-              exit 1
               ;;
           esac
 

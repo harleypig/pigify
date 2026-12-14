@@ -33,9 +33,7 @@ env:
 # API) has its own timeout-minutes, so a hung fetch fails in minutes rather
 # than at the job's limit. Each is about three times the slowest healthy run
 # of that step, rounded up to a whole minute and never under 2. The slowest
-# figures, beside each, come from 22 green runs of 2026-12-01 to 2026-12-03
-# (the Image scan's from its first run, the release job's from one tag
-# run).
+# figures, beside each, come from this workflow's first run.
 jobs:
   scan:
     name: Scan image
