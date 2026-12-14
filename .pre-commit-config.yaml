@@ -126,9 +126,14 @@ repos:
         files: ^frontend/.*\.(ts|tsx)$
         pass_filenames: false
 
+      # verbose: a passing hook's output is otherwise hidden, and vitest's
+      # summary is the only place the test count shows, in CI included.
+      # A run that finds no test file, or a file with no test, already
+      # exits 1.
       - id: frontend-test
         name: vitest (frontend unit tests)
         entry: bash -c 'cd frontend && npm test'
         language: system
         files: ^frontend/.*\.(ts|tsx)$
         pass_filenames: false
+        verbose: true
