@@ -156,6 +156,15 @@ poetry run alembic -c migrations/system/alembic.ini revision -m "msg"
 poetry run alembic -c migrations/user/alembic.ini revision -m "msg"
 ```
 
+**A hand-run against the system configuration acts on the real system
+DB.** `alembic -c migrations/system/alembic.ini <command>` resolves its
+target the way the app does: `SYSTEM_DATABASE_URL` when set, otherwise
+`pigify.db` under `DATA_DIR` (by default `docker/data/` in the checkout,
+where local non-Docker development keeps its data). So a hand-run
+`downgrade` there changes real data; back the file up first. The user
+configuration has no default target and refuses to run without
+`-x url=<database url>`.
+
 ## Branching & commits
 
 Branches take the form the worktree tooling generates,
