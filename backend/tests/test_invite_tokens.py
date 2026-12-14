@@ -226,6 +226,27 @@ class RotatedTokenReachesEveryLiveInviteTests(IsolatedDBTestCase):
         await self._assert_siblings()
 
 
+class ReplaceRefreshTokenMatchTests(IsolatedDBTestCase):
+    async def test_refreshing_invite_takes_new_token_after_sibling_rotated(
+        self,
+    ) -> None:
+        """#160 - the by-id half of the match: a sibling's rotation landed
+        first, so the refreshing invite no longer holds `old_token`. It still
+        takes the token its own refresh was issued; the sibling keeps its own."""
+        now = datetime.now(UTC)
+        invite_id = await _seed("refresher", kind="real", refresh_token="sibling-new")
+        await _seed("sibling", kind="real", refresh_token="sibling-new")
+
+        async with system_session_scope() as session:
+            await invites_repo.replace_refresh_token(
+                session, invite_id, _TOKEN, "own-new", now
+            )
+            await session.commit()
+
+        self.assertEqual(await _stored_token("refresher"), "own-new")
+        self.assertEqual(await _stored_token("sibling"), "sibling-new")
+
+
 class RevokeClearsTokenTests(IsolatedDBTestCase):
     async def test_repo_revoke_clears_token(self) -> None:
         await _seed("r1", kind="real", refresh_token=_TOKEN)

@@ -99,6 +99,14 @@ async def replace_refresh_token(
     holding `old_token`. A finished invite is skipped; its token is cleared by
     the sweep instead.
     """
+    # The match is by id as well as by `old_token` for one case: a sibling's
+    # refresh rotated the shared token while this one was in flight, so this
+    # invite no longer holds `old_token`. It then takes `new_token` and the
+    # siblings keep theirs. Spotify says the presented token stops working
+    # once a new one is issued, and is silent on whether issuing one voids a
+    # sibling issued from the same token (read 2026-12-13):
+    # https://developer.spotify.com/documentation/web-api/tutorials/refreshing-tokens
+    # Deliberate, but unverified against Spotify (#160 - by-id match).
     holders = (
         await session.execute(
             select(Invite).where(
