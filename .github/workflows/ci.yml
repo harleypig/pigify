@@ -120,19 +120,45 @@ jobs:
       # belongs to its repository. It needs no permission beyond reading
       # public data, so the job's read-only token is enough, and it is given
       # to this step alone rather than to the hooks that run repository code.
+      # The audit reads only the workflow files, which no matrix leg
+      # changes, so it runs on the first leg only (job-index 0, whatever
+      # the Python versions become).
+      #
+      # zizmor skips its online audits without failing when no token
+      # reaches it, so the step proves they ran: zizmor's debug log names
+      # each audit it schedules, the step prints the online ones, and it
+      # fails if known-vulnerable-actions is not among them. The debug log
+      # itself is kept out of the output; the hook's result is printed.
       - name: Audit workflows (zizmor, online)
+        if: ${{ strategy.job-index == 0 }}
         timeout-minutes: 2  # split out of the check hooks below
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          pre-commit run zizmor --all-files
-          --config .pre-commit-config.yaml
+          RUST_LOG: warn,zizmor=debug
+        run: |
+          log="$RUNNER_TEMP/zizmor.log"
+          rc=0
+          pre-commit run zizmor --all-files --verbose \
+            --config .pre-commit-config.yaml > "$log" 2>&1 || rc=$?
+
+          grep -v 'DEBUG' "$log" || true
+
+          online=$(grep -oE 'scheduling (impostor-commit|known-vulnerable-actions|ref-confusion|ref-version-mismatch|stale-action-refs) ' "$log" |
+            cut -d' ' -f2 | sort -u | paste -sd ' ' -) || true
+
+          if [[ $online != *known-vulnerable-actions* ]]; then
+            echo "::error::zizmor ran without its online audits; did the token reach it?"
+            exit 1
+          fi
+
+          echo "zizmor online audits that ran: $online"
+          exit "$rc"
 
       - name: Run check hooks
         timeout-minutes: 5  # slowest 98s
         # no-commit-to-branch is a local developer guard; in CI the checkout
         # legitimately sits on master (on push-to-master runs), so skip it.
-        # zizmor ran in the step above, with its token.
+        # zizmor ran in the step above, with its token, on the first leg.
         env:
           SKIP: no-commit-to-branch,zizmor
         run: >-
