@@ -204,6 +204,23 @@ decision. A release is a tag, never an edit to a version file.
   (*Scan image (backend)*, *Scan image (frontend)*) green, and its
   `headSha` is the commit about to be tagged. Tag the same day: the base
   image and the vulnerability database both move.
+- **A version already in the registry is never pushed again.** The release
+  job's *Refuse a version already in the registry* step
+  (`.github/scripts/release-guard`) reads the image's tag list from
+  ghcr.io and stops the release, before anything is built, when the
+  version is there. It also stops on anything it cannot confirm: a
+  registry error, an unreadable reply, or a private or missing package,
+  which includes the first release of a brand-new image. So a re-run of a
+  release that already pushed `:<version>` is refused. If that earlier run
+  stopped before moving `:latest`, move it by hand once logged in to
+  ghcr.io, with the command in the comment above that step in
+  `.github/workflows/ci.yml`:
+
+  ```bash
+  docker buildx imagetools create --prefer-index=false \
+    --tag <image>:latest <image>:<version>
+  ```
+
 - The About card (Settings › About) shows each component's version + hash
   from these — `GET /api/version` for the backend, the `__APP_VERSION__` /
   `__GIT_HASH__` build-time globals for the frontend.
