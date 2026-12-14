@@ -123,19 +123,11 @@
   font-weight: 700;
   box-shadow: 0 0 10px rgba(var(--brand-accent-rgb), 0.35);
 }
-.track-list-play:hover:not(:disabled) {
-  background: var(--brand-accent-bright);
-  box-shadow: 0 0 14px rgba(var(--brand-accent-rgb), 0.5);
-}
 
 .track-list-queue {
   background: transparent;
   border: 1px solid rgba(var(--brand-accent-rgb), 0.5);
   color: var(--brand-accent-bright);
-}
-.track-list-queue:hover:not(:disabled) {
-  background: rgba(var(--brand-accent-rgb), 0.12);
-  border-color: var(--brand-accent);
 }
 
 .track-list-play:disabled,
@@ -143,6 +135,16 @@
   opacity: 0.45;
   cursor: default;
   box-shadow: none;
+}
+
+.track-list-play:hover:not(:disabled) {
+  background: var(--brand-accent-bright);
+  box-shadow: 0 0 14px rgba(var(--brand-accent-rgb), 0.5);
+}
+
+.track-list-queue:hover:not(:disabled) {
+  background: rgba(var(--brand-accent-rgb), 0.12);
+  border-color: var(--brand-accent);
 }
 
 /* ── Column header row: mono labels aligned to the rows via --tl-cols ── */
@@ -416,9 +418,6 @@
     opacity 0.15s,
     background-color 0.15s;
 }
-.track-item:hover .track-info-btn {
-  opacity: 0.9;
-}
 .track-info-btn:hover {
   color: var(--brand-accent-bright);
   background: rgba(var(--brand-accent-rgb), 0.12);
@@ -428,6 +427,9 @@
   outline: 2px solid var(--brand-accent);
   outline-offset: 1px;
   opacity: 1;
+}
+.track-item:hover .track-info-btn {
+  opacity: 0.9;
 }
 
 /* ── States: mono "equipment label" voice ── */

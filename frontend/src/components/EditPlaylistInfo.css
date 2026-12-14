@@ -107,11 +107,6 @@
     border-color 0.15s;
 }
 
-.edit-playlist-cancel:hover:not(:disabled) {
-  color: var(--brand-ink);
-  border-color: rgba(var(--brand-accent-rgb), 0.5);
-}
-
 /* Save: the lit primary LED. */
 .edit-playlist-save {
   background: var(--brand-accent);
@@ -123,14 +118,19 @@
     box-shadow 0.15s;
 }
 
-.edit-playlist-save:hover:not(:disabled) {
-  background: var(--brand-accent-bright);
-  box-shadow: 0 0 16px rgba(var(--brand-accent-rgb), 0.6);
-}
-
 .edit-playlist-cancel:disabled,
 .edit-playlist-save:disabled {
   opacity: 0.5;
   cursor: not-allowed;
   box-shadow: none;
+}
+
+.edit-playlist-cancel:hover:not(:disabled) {
+  color: var(--brand-ink);
+  border-color: rgba(var(--brand-accent-rgb), 0.5);
+}
+
+.edit-playlist-save:hover:not(:disabled) {
+  background: var(--brand-accent-bright);
+  box-shadow: 0 0 16px rgba(var(--brand-accent-rgb), 0.6);
 }

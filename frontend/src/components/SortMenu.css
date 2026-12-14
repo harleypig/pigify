@@ -187,14 +187,14 @@
     border-color 0.15s;
 }
 
-.sort-row-btn:hover:not(:disabled) {
-  color: var(--brand-ink);
-  border-color: rgba(var(--brand-accent-rgb), 0.5);
-}
-
 .sort-row-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
+}
+
+.sort-row-btn:hover:not(:disabled) {
+  color: var(--brand-ink);
+  border-color: rgba(var(--brand-accent-rgb), 0.5);
 }
 
 /* Remove key: lights blood-red on hover. */
@@ -218,15 +218,15 @@
     border-color 0.15s;
 }
 
-.sort-add-key:hover:not(:disabled) {
-  border-color: var(--brand-accent);
-  background: rgba(var(--brand-accent-rgb), 0.08);
-}
-
 .sort-add-key:disabled {
   opacity: 0.4;
   cursor: not-allowed;
   color: var(--brand-ink-dim);
+}
+
+.sort-add-key:hover:not(:disabled) {
+  border-color: var(--brand-accent);
+  background: rgba(var(--brand-accent-rgb), 0.08);
 }
 
 /* ── Saved sorts ── */
@@ -332,15 +332,15 @@
     box-shadow 0.15s;
 }
 
-.sort-preset-save-btn:hover:not(:disabled) {
-  background: var(--brand-accent-bright);
-  box-shadow: 0 0 14px rgba(var(--brand-accent-rgb), 0.5);
-}
-
 .sort-preset-save-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
   box-shadow: none;
+}
+
+.sort-preset-save-btn:hover:not(:disabled) {
+  background: var(--brand-accent-bright);
+  box-shadow: 0 0 14px rgba(var(--brand-accent-rgb), 0.5);
 }
 
 /* ── Apply actions ── */
@@ -384,15 +384,15 @@
     box-shadow 0.15s;
 }
 
-.sort-apply-playlist:hover:not(:disabled) {
-  background: var(--brand-accent-bright);
-  box-shadow: 0 0 16px rgba(var(--brand-accent-rgb), 0.6);
-}
-
 .sort-apply-playlist:disabled {
   opacity: 0.5;
   cursor: not-allowed;
   box-shadow: none;
+}
+
+.sort-apply-playlist:hover:not(:disabled) {
+  background: var(--brand-accent-bright);
+  box-shadow: 0 0 16px rgba(var(--brand-accent-rgb), 0.6);
 }
 
 /* ── Alerts: blood-red mono readout ── */
