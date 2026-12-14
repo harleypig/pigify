@@ -10,7 +10,7 @@ export default defineConfig({
     // Component tests are `*.test.tsx` and opt into jsdom with a
     // `// @vitest-environment jsdom` docblock at the top of the file.
     environment: "node",
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],
     setupFiles: ["./src/test-setup.ts"],
   },
 });

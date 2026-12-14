@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import pkg from "./package.json";
+import pkg from "./package.json" with { type: "json" };
 
 // Short commit hash for the build. CI injects GIT_HASH (the Docker build
 // context has no .git); otherwise fall back to the last commit that touched

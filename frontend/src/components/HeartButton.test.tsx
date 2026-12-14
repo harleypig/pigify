@@ -26,7 +26,6 @@ const track = {
 
 describe("HeartButton", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     checkFavorites.mockResolvedValue([{ sources: { spotify: null } }]);
     loveTrack.mockResolvedValue({
       results: [{ service: "spotify", ok: true, skipped: false }],

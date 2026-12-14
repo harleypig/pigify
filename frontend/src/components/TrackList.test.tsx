@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,7 +60,6 @@ const TRACKS: Track[] = [
 
 describe("TrackList", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     // Column visibility persists to localStorage; clear it so each test
     // starts from the default (all columns shown).
     localStorage.clear();
@@ -275,9 +274,12 @@ describe("TrackList", () => {
       });
     }
 
-    async function openSortMenu(): Promise<void> {
+    // The warning shows in the open menu and under the heading, so the menu
+    // tests read it from the menu's own dialog.
+    async function openSortMenu(): Promise<ReturnType<typeof within>> {
       await screen.findByRole("button", { name: "Song One" });
       await userEvent.click(screen.getByTitle("Sort tracks"));
+      return within(screen.getByRole("dialog"));
     }
 
     it("shows the server's message when hydrate is rate limited", async () => {
@@ -290,10 +292,10 @@ describe("TrackList", () => {
       );
 
       render(<TrackList playlistId="pl1" onTrackSelect={vi.fn()} />);
-      await openSortMenu();
+      const menu = await openSortMenu();
 
       expect(
-        await screen.findByText(
+        await menu.findByText(
           /Failed to fetch extra data for sort: Too many requests; try again in 30 seconds\./,
         ),
       ).toBeInTheDocument();
@@ -303,10 +305,10 @@ describe("TrackList", () => {
       hydrateTracks.mockRejectedValue(httpError(429, {}));
 
       render(<TrackList playlistId="pl1" onTrackSelect={vi.fn()} />);
-      await openSortMenu();
+      const menu = await openSortMenu();
 
       expect(
-        await screen.findByText(
+        await menu.findByText(
           /Failed to fetch extra data for sort: Too many requests\. Try again in a moment\./,
         ),
       ).toBeInTheDocument();
@@ -316,14 +318,66 @@ describe("TrackList", () => {
       hydrateTracks.mockRejectedValue(httpError(500, { detail: "boom" }));
 
       render(<TrackList playlistId="pl1" onTrackSelect={vi.fn()} />);
-      await openSortMenu();
+      const menu = await openSortMenu();
 
-      const warning = await screen.findByText(
+      const warning = await menu.findByText(
         /Failed to fetch extra data for sort/,
       );
       expect(warning).toHaveTextContent(
         /^⚠ Failed to fetch extra data for sort$/,
       );
+    });
+
+    it("keeps the warning in view with the sort menu closed", async () => {
+      let fail: (e: unknown) => void = () => {};
+      hydrateTracks.mockReturnValue(
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+      );
+
+      render(<TrackList playlistId="pl1" onTrackSelect={vi.fn()} />);
+      await vi.waitFor(() => expect(hydrateTracks).toHaveBeenCalled());
+
+      // The live region is in place, empty, before the warning arrives, so
+      // a screen reader announces the change rather than missing a region
+      // that appeared with its text already in it.
+      const status = screen.getByRole("status");
+      expect(status).toBeEmptyDOMElement();
+
+      fail(
+        httpError(
+          429,
+          { detail: "Too many requests; try again in 30 seconds." },
+          { "retry-after": "30" },
+        ),
+      );
+
+      await vi.waitFor(() =>
+        expect(status).toHaveTextContent(
+          "⚠ Failed to fetch extra data for sort: Too many requests; try again in 30 seconds.",
+        ),
+      );
+      expect(screen.getByRole("status")).toBe(status);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("shows no warning when hydrate succeeds without one", async () => {
+      hydrateTracks.mockResolvedValue({
+        audio_features: {},
+        lastfm: {},
+        warnings: [],
+      });
+
+      render(<TrackList playlistId="pl1" onTrackSelect={vi.fn()} />);
+      await screen.findByRole("button", { name: "Song One" });
+      await vi.waitFor(() => expect(hydrateTracks).toHaveBeenCalled());
+      // The tag clears in the hydrate's finally, after warnings are set.
+      await vi.waitFor(() =>
+        expect(screen.queryByText(/loading sort data/)).not.toBeInTheDocument(),
+      );
+
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
     });
   });
 });

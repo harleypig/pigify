@@ -14,6 +14,7 @@ Coverage:
 
 from __future__ import annotations
 
+import asyncio
 import shutil
 import tempfile
 import time
@@ -146,13 +147,13 @@ class FlushAuthFatalTests(_IsolatedUserDBTestCase):
         self.assertEqual(scr.await_count, 1)
         self.assertEqual(result["succeeded"], 0)
         self.assertEqual(result["remaining"], 2)
-        self.assertIn("error 9", result["error"].lower())
+        self.assertEqual(result["error"], scrobbler.SESSION_REJECTED_MESSAGE)
 
         async with user_session_scope(SPOTIFY_ID) as session:
             row = await conn_repo.get(session, LASTFM_SERVICE)
             self.assertIsNotNone(row)
             self.assertTrue((row.preferences or {}).get("needs_reconnect"))
-            self.assertIn("error 9", (row.last_error or "").lower())
+            self.assertEqual(row.last_error, scrobbler.SESSION_REJECTED_MESSAGE)
 
     async def test_successful_flush_clears_needs_reconnect_flag(self) -> None:
         await _seed_lastfm_row()
@@ -331,6 +332,41 @@ class PeriodicRetryUserTests(_IsolatedUserDBTestCase):
 
         self.assertEqual(sent, 0)
         scr.assert_not_called()
+
+
+class PeriodicRetryWiringTests(unittest.IsolatedAsyncioTestCase):
+    """#160 - the loop's name, its interval guard and the function it runs."""
+
+    async def asyncTearDown(self) -> None:
+        await scrobble_retry.stop_periodic_retry()
+
+    async def test_loop_sweeps_every_user_under_its_name(self) -> None:
+        swept = asyncio.Event()
+
+        async def _known_user_ids() -> list[str]:
+            swept.set()
+            return []
+
+        with mock.patch.object(scrobble_retry, "known_user_ids", _known_user_ids):
+            scrobble_retry.start_periodic_retry(interval_seconds=3600)
+            task = scrobble_retry._periodic.task
+            assert task is not None
+            self.assertEqual(task.get_name(), "scrobble-queue-retry")
+            await asyncio.wait_for(swept.wait(), timeout=5)
+            await scrobble_retry.stop_periodic_retry()
+
+        self.assertIsNone(scrobble_retry._periodic.task)
+
+    async def test_non_positive_interval_starts_no_loop(self) -> None:
+        for seconds in (0, -1):
+            scrobble_retry.start_periodic_retry(interval_seconds=seconds)
+            self.assertIsNone(scrobble_retry._periodic.task, seconds)
+
+    async def test_interval_defaults_to_the_setting(self) -> None:
+        with mock.patch.object(settings, "SCROBBLE_RETRY_INTERVAL_SEC", 0):
+            scrobble_retry.start_periodic_retry()
+
+        self.assertIsNone(scrobble_retry._periodic.task)
 
 
 if __name__ == "__main__":  # pragma: no cover

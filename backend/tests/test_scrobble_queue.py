@@ -356,14 +356,14 @@ class ScrobblerServiceTests(_IsolatedUserDBTestCase):
         self.assertEqual(result["attempted"], 2)
         self.assertEqual(result["succeeded"], 0)
         self.assertEqual(result["remaining"], 2)
-        self.assertEqual(result["error"], "rate limited")
+        self.assertEqual(result["error"], scrobbler.SCROBBLE_FAILED_MESSAGE)
 
         async with user_session_scope(SPOTIFY_ID) as session:
             entries = await queue_repo.list_all(session)
             self.assertEqual({e.id for e in entries}, set(ids))
             for entry in entries:
                 self.assertEqual(entry.attempts, 1)
-                self.assertEqual(entry.last_error, "rate limited")
+                self.assertEqual(entry.last_error, scrobbler.SCROBBLE_FAILED_MESSAGE)
                 self.assertIsNotNone(entry.next_attempt_at)
 
     async def test_flush_now_partial_failure_drops_only_successes(self) -> None:
@@ -516,7 +516,7 @@ class ScrobblerServiceTests(_IsolatedUserDBTestCase):
             entries = await queue_repo.list_all(session)
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0].attempts, 1)
-        self.assertEqual(entries[0].last_error, "still offline")
+        self.assertEqual(entries[0].last_error, scrobbler.SCROBBLE_FAILED_MESSAGE)
         self.assertIsNotNone(entries[0].next_attempt_at)
         # And list_due must now hide it (the backoff is in the future).
         async with user_session_scope(SPOTIFY_ID) as session:

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SortField, SortPreset } from "../services/api";
 import SortMenu, { type SortSpec } from "./SortMenu";
 
@@ -52,10 +52,6 @@ function renderMenu(
 }
 
 describe("SortMenu", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("renders the trigger summarizing the current primary key", () => {
     renderMenu();
 

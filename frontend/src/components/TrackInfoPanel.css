@@ -369,13 +369,13 @@
     color 0.15s,
     background-color 0.15s;
 }
-.tip-sec-refresh:hover:not(:disabled) {
-  color: var(--brand-accent-bright);
-  background: rgba(var(--brand-accent-rgb), 0.12);
-}
 .tip-sec-refresh:disabled {
   opacity: 0.5;
   cursor: default;
+}
+.tip-sec-refresh:hover:not(:disabled) {
+  color: var(--brand-accent-bright);
+  background: rgba(var(--brand-accent-rgb), 0.12);
 }
 .tip-head-refresh {
   position: absolute;

@@ -5,7 +5,7 @@ Application configuration using Pydantic settings.
 from pathlib import Path
 
 from pydantic import model_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _INSECURE_SECRET_KEY = "dev-secret-key-change-in-production"
 
@@ -164,10 +164,9 @@ class Settings(BaseSettings):
     # (e.g. a public domain behind a reverse proxy).
     CORS_ORIGIN_REGEX: str = ""
 
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
-        extra = "allow"
+    model_config = SettingsConfigDict(
+        env_file=".env", case_sensitive=True, extra="allow"
+    )
 
     @model_validator(mode="after")
     def _derive_host_urls(self) -> "Settings":

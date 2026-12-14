@@ -569,6 +569,17 @@ function TrackList({
                 {queuing ? "Queuing…" : "＋ Queue"}
               </button>
             </div>
+            {/* The sort menu shows these too, but only while it is open; this
+                copy keeps the reason in view once it is closed. The status
+                region stays mounted, so a screen reader is already watching
+                it when a warning arrives. */}
+            <div className="track-list-sort-warnings" role="status">
+              {warnings.map((w) => (
+                <div key={w} className="track-list-sort-warning">
+                  ⚠ {w}
+                </div>
+              ))}
+            </div>
           </div>
         </div>
         <SortMenu

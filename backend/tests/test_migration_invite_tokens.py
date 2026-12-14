@@ -65,7 +65,7 @@ class ClearFinishedInviteTokensMigrationTest(unittest.TestCase):
     def _tokens(self) -> dict[str, str | None]:
         with self.engine.connect() as conn:
             rows = conn.execute(sa.text("SELECT code, refresh_token FROM invites"))
-            return dict(rows.tuples().all())
+            return dict(rows.all())
 
     def test_clears_finished_rows_and_keeps_live_ones(self) -> None:
         command.upgrade(self.cfg, _PREVIOUS)

@@ -226,6 +226,69 @@ class RotatedTokenReachesEveryLiveInviteTests(IsolatedDBTestCase):
         await self._assert_siblings()
 
 
+class ReplaceRefreshTokenMatchTests(IsolatedDBTestCase):
+    async def test_refreshing_invite_takes_new_token_after_sibling_rotated(
+        self,
+    ) -> None:
+        """#160 - the by-id half of the match: a sibling's rotation landed
+        first, so the refreshing invite no longer holds `old_token`. It still
+        takes the token its own refresh was issued; the sibling keeps its own."""
+        now = datetime.now(UTC)
+        invite_id = await _seed("refresher", kind="real", refresh_token="sibling-new")
+        await _seed("sibling", kind="real", refresh_token="sibling-new")
+
+        async with system_session_scope() as session:
+            await invites_repo.replace_refresh_token(
+                session, invite_id, _TOKEN, "own-new", now
+            )
+            await session.commit()
+
+        self.assertEqual(await _stored_token("refresher"), "own-new")
+        self.assertEqual(await _stored_token("sibling"), "sibling-new")
+
+    async def test_holders_are_selected_inside_the_write_transaction(
+        self,
+    ) -> None:
+        """#160 - SQLite opens its transaction at the first write, so a SELECT
+        issued before it reads outside it, and a revoke committed in between
+        would have its token written back."""
+        invite_id = await _seed("refresher", kind="real", refresh_token=_TOKEN)
+        statements: list[str] = []
+
+        async with system_session_scope() as session:
+            conn = await session.connection()
+            driver = (await conn.get_raw_connection()).driver_connection
+            await driver.set_trace_callback(statements.append)
+            await invites_repo.replace_refresh_token(
+                session, invite_id, _TOKEN, "rotated", datetime.now(UTC)
+            )
+            await session.commit()
+            await driver.set_trace_callback(None)
+
+        # IMMEDIATE takes the write lock at BEGIN; a plain BEGIN would leave
+        # the SELECT holding only a read snapshot a revoke can overtake.
+        self.assertEqual(statements[0], "BEGIN IMMEDIATE", statements)
+        self.assertTrue(statements[1].startswith("SELECT"), statements)
+        self.assertEqual(await _stored_token("refresher"), "rotated")
+
+    async def test_rotation_after_an_earlier_write_in_the_same_session(
+        self,
+    ) -> None:
+        """A transaction the session already opened is reused, not begun
+        again: SQLite refuses a nested `BEGIN`."""
+        invite_id = await _seed("refresher", kind="real", refresh_token=_TOKEN)
+
+        async with system_session_scope() as session:
+            await invites_repo.mark_activated(session, invite_id)
+            await session.flush()
+            await invites_repo.replace_refresh_token(
+                session, invite_id, _TOKEN, "rotated", datetime.now(UTC)
+            )
+            await session.commit()
+
+        self.assertEqual(await _stored_token("refresher"), "rotated")
+
+
 class RevokeClearsTokenTests(IsolatedDBTestCase):
     async def test_repo_revoke_clears_token(self) -> None:
         await _seed("r1", kind="real", refresh_token=_TOKEN)
