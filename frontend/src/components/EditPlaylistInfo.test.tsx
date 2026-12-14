@@ -84,6 +84,27 @@ describe("EditPlaylistInfo", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("locks both buttons while the save is in flight", async () => {
+    let finish: (p: Playlist) => void = () => {};
+    updatePlaylistDetails.mockReturnValue(
+      new Promise<Playlist>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const { onClose } = renderDialog();
+
+    await userEvent.type(screen.getByLabelText("Name"), " II");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+
+    finish({ ...PLAYLIST, name: "Road Trip II" });
+
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(updatePlaylistDetails).toHaveBeenCalledTimes(1);
+  });
+
   it("shows an error and stays open when the save fails", async () => {
     updatePlaylistDetails.mockRejectedValue(new Error("boom"));
     const { onClose, onSaved } = renderDialog();
